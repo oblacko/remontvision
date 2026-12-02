@@ -16,7 +16,7 @@
 1. **Каталог демонстрационный.** 100 активных товаров, 0 URL; реальных заказов нет. Не утверждайте в UI/доках, что товар можно купить.
 2. **Не хардкодьте модели.** Render/vision/edit/cleanup/direction — в `app_settings` и `.env`, меняются через админку. Перед выводами проверяйте фактическую конфигурацию (`GET /api/health`, `/api/admin/settings/models`).
 3. **FLUX.2 Pro не принимает `resolution`.** Отправка даёт 400. `supportsResolution()` в `src/modelcaps.js` — Seedream и FLUX 3 Image/Klein. У FLUX возможна content moderation на спальнях.
-4. **Промт — два слоя:** код (`src/openrouter.js`, `src/roomtypes.js`) и правила (`src/promptconfig.js` + `app_settings.prompt.rules.v1`). **Известный баг:** `catalogOn`, `styling` не доходят до генерации; `furnitureOff` исправлен. Не «чините» оставшиеся вслепую — см. docs/redesign.
+4. **Промт — два слоя:** код (`src/fastprompt.js` — базовый рендер, `src/openrouter.js` — edit/move-правки, `src/roomtypes.js`) и правила (`src/promptconfig.js` + `app_settings.prompt.rules.v1`) — правила редактируются в админке, но в генерацию сейчас не подключены (бывший `buildPrompt` удалён). Не «чините» вслепую — см. docs/redesign.
 5. **Design-first.** Базовый кадр получает исходник + один art ref и текстовые материалы, без product refs. Следствие: `render_items` у новых базовых рендеров **пуст**. Товарная правка использует один product ref и обязательный vision QA; при отказе версия отклоняется, кредит возвращается.
 6. **Очередь.** Claim — `FOR UPDATE SKIP LOCKED` + lease + `claimed_by`; завершение/heartbeat проверяют владельца. Не добавляйте второй claim-механизм и не делайте blanket-requeue. `WORKER_CONCURRENCY` (env, 1–500, по умолчанию 100) — параллелизм; image-вызовы ограничиваются общим семафором (`src/imageslot.js`, лимиты `IMAGE_CONCURRENCY*`), а не advisory-lock.
 7. **Direction — часть арт-директора.** Один vision-вызов `src/artdirector.js` отдаёт факты по фото и (при выбранной концепции) поле `direction`; без концепции — `facts_only`. Повторные рендеры комнаты/стиля/концепта берутся из `room_analysis`. Отдельного direction-агента нет.
@@ -70,8 +70,8 @@ node --check src/openrouter.js
 
 | Задача | Файлы |
 |---|---|
-| Промт, стиль, light/cleanup/Pinterest | `src/promptconfig.js`, `src/openrouter.js` |
-| Размеры, кровать, радиаторы | `src/promptconfig.js`, `src/openrouter.js`, `src/scaleplan.js` |
+| Промт, стиль, light/cleanup/Pinterest | `src/fastprompt.js` (база), `src/openrouter.js` (edit/move), `src/promptconfig.js` (админка) |
+| Размеры, кровать, радиаторы | `src/fastprompt.js` (DIMENSIONS-блок), `src/promptconfig.js` (админка) |
 | Правила комнат, слоты | `src/roomtypes.js` |
 | Direction и кэш | `src/artdirector.js`, `src/directionprompt.js`, `src/roomanalysis.js`, `src/variability.js` |
 | Черновик генерации | `web/src/lib/draft.ts`, `web/src/components/GenerationPanel.tsx` |
@@ -129,7 +129,7 @@ node --check src/openrouter.js
 
 ## Тесты и проверка
 
-- `npm test` — unit: промт, регрессия 20 конфигураций, размеры/кровать/радиаторы/scale plan, edit-промт, RAL, каталог, импорт, model caps, подписи Robokassa, procurement templates, типы комнат, direction, workerknobs, variability, room-analysis key.
+- `npm test` — unit: fastprompt, регрессия 20 конфигураций, edit/move-промты, каталог, импорт, model caps, подписи Robokassa, procurement templates, типы комнат, direction, workerknobs, variability, room-analysis key.
 - `npm run test:integration` — кредиты/refund, очередь/lease/fencing, auth, комнаты, шаринг, платежи, файлы, image-слот, room_analysis, referral, cleanup-async.
 - `cd web && npm run lint && npm run build`.
 - `cd catalog-service && pytest -q`.

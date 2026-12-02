@@ -7,7 +7,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { q } from '../src/db.js';
 import { curateProducts, referenceImagesDetailed, hasImage } from '../src/curate.js';
-import { buildPrompt, generateRender, generateFromText, scoreStyleReference } from '../src/openrouter.js';
+import { generateRender, generateFromText, scoreStyleReference } from '../src/openrouter.js';
+import { buildFastPrompt } from '../src/fastprompt.js';
 import { imageSize } from '../src/imagesize.js';
 
 const ROOT = process.cwd();
@@ -111,20 +112,11 @@ async function processPair(style, roomType) {
     seed: `${style.key}:${roomType}`,
   });
   const refs = await referenceImagesDetailed(curated.filter(hasImage), 4);
-  const refIds = new Set(refs.map(r => Number(r.product.id)));
-  const productsForPrompt = curated.map(p => ({ ...p, has_ref: refIds.has(Number(p.id)) }));
-  const imageMap = [
-    { role: 'source room', label: 'neutral shell — preserve architecture, camera and room proportions' },
-    ...refs.map(r => ({ role: 'product reference', label: `${r.product.name} — ${r.product.category}` })),
-  ];
-  const basePrompt = buildPrompt({
+  const basePrompt = buildFastPrompt({
     style: style.name,
-    priceTier: 'premium',
-    products: productsForPrompt,
-    roomType,
-    hasStyleRef: false,
     styleDescription: style.prompt_description || '',
-    imageMap,
+    roomType,
+    keepFurniture: false,
   });
   const shellData = `data:image/webp;base64,${fs.readFileSync(sh.full).toString('base64')}`;
   const refData = refs.map(r => r.b64);
