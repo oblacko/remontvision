@@ -6,11 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { q } from './db.js';
-import { MOCK_MODE, buildPrompt, buildEditPrompt, buildMoveRemovalPrompt, generateRender, generateCleanupRender, assessProductEdit, parseRender, assessArchitecture, snapAspect, log } from './openrouter.js';
+import { MOCK_MODE, buildEditPrompt, buildMoveRemovalPrompt, generateRender, generateCleanupRender, assessProductEdit, parseRender, assessArchitecture, snapAspect, log } from './openrouter.js';
+import { buildFastPrompt } from './fastprompt.js';
 import { imageSize, detectImageExt } from './imagesize.js';
 import { fitAspect } from './media.js';
 import { referenceImagesDetailed } from './curate.js';
-import { buildLayoutPlan, briefForRoom, isCompleteLayoutPlan } from './layoutagent.js';
 import { buildAnalysis } from './analysis.js';
 import { composeMove } from './moveobject.js';
 import { normalizeTier } from './pricing.js';
@@ -20,8 +20,6 @@ import { modelCaps } from './modelcaps.js';
 import { getCleanupConfig, buildCleanupPrompt } from './cleanupconfig.js';
 import { getStyleConfig } from './styleconfig.js';
 import { getStyleSwatchDataUrl } from './styleswatch.js';
-import { analyzeRoomBrief, buildArtDirection, buildRepairScope } from './artdirector.js';
-import { fitLayoutPlan } from './layoutfit.js';
 import { putBuffer, getBuffer, remove } from './storage.js';
 import { restoreCreditForRender, enqueueRenderWithCredit } from './payments.js';
 import { sendRenderDoneEmail, renderShareUrl } from './notify.js';
@@ -29,9 +27,6 @@ import { friendlyRenderError } from './rendererrors.js';
 import { shouldMarkRoomError, roomStatusAfterFailure, isIterationRender, resolveRenderStyleConcept } from './variants.js';
 import { workerConcurrency, workerTickMs, shellWaitTimeoutMs } from './workerknobs.js';
 import { roomGcDays, shouldGcRoom } from './roomgc.js';
-import { pickVariety, variabilityPrompt } from './variety.js';
-import { factsKey, layoutKey, artDirectionKey, openingsKey, briefHash, shouldCacheRoomAnalysis } from './roomanalysis.js';
-import { buildOpenings, BBOX_LOCK_ENABLED } from './openings.js';
 
 const MOCK_AFTER = path.join(process.cwd(), 'assets', 'kitchen_after.png');
 
@@ -147,10 +142,9 @@ export async function processRender(renderId, claimedBy = null) {
   if (!render || render.status !== 'processing') return;
   const room = await q.getRoom(render.room_id);
   // Мульти-стиль: у рендера может быть свой стиль/концепт; у старых рендеров — из комнаты.
-  const { style: styleName, concept: conceptKey } = resolveRenderStyleConcept(render, room);
+  const { style: styleName } = resolveRenderStyleConcept(render, room);
   const iteration = isIterationRender(render);
   const roomType = room.room_type || 'Другое';
-  const isBedRoom = /спальн|детск/i.test(roomType);
   const priceTier = normalizeTier(room.price_tier || 'comfort');
   const keepFurniture = room.keep_furniture !== false;
   const useCatalog = room.use_catalog !== false;
@@ -319,87 +313,11 @@ export async function processRender(renderId, claimedBy = null) {
     } else {
       styleInfo = await q.styleByName(styleName);
       const styleMode = getStyleConfig().mode;
-      // Бриф комнаты — функциональное назначение (не зависит от стиля/концепта).
-      // briefHash — производный хэш содержимого брифа, без новой колонки в БД.
-      const roomBriefText = briefForRoom(roomType);
-      const briefHashValue = briefHash(roomBriefText);
-
-      // Кэш-ключи по артефактам: layout не зависит от стиля, facts/repair и
-      // art direction — зависят (repair отдаёт style_dir/doors.style). Смена
-      // стиля даёт хит layout и промах repair/art.
-      const factsCacheKey = factsKey({
-        photoPath: room.photo_path,
-        shellPath: precleanedShell || '',
-        style: styleName,
-        styleDescription: styleInfo?.prompt_description || '',
-      });
-      const layoutCacheKey = layoutKey({
-        roomId: room.id,
-        dimensions: roomDimensions,
-        keepFurniture: false, // layout всегда для пустой комнаты
-        briefHash: briefHashValue,
-      });
-      const artCacheKey = artDirectionKey({
-        photoPath: room.photo_path,
-        shellPath: precleanedShell || '',
-        style: styleName,
-        conceptId: conceptKey,
-        keepFurniture,
-        dimensions: roomDimensions,
-        briefHash: briefHashValue,
-      });
-      const openingsCacheKey = openingsKey({
-        photoPath: room.photo_path,
-        shellPath: precleanedShell || '',
-      });
-
-      // Три независимых артефакта room_analysis, у каждого свой ключ (+ openings при включённом bbox lock).
-      const [factsRow, layoutRow, artRow, openingsRow] = await Promise.all([
-        q.roomAnalysis(room.id, 'facts').catch(() => null),
-        q.roomAnalysis(room.id, 'layout').catch(() => null),
-        q.roomAnalysis(room.id, 'art').catch(() => null),
-        BBOX_LOCK_ENABLED ? q.roomAnalysis(room.id, 'openings').catch(() => null) : Promise.resolve(null),
-      ]);
-      const cachedFacts = factsRow?.cache_key === factsCacheKey ? factsRow.data : null;
-      const cachedLayout = layoutRow?.cache_key === layoutCacheKey ? layoutRow.data : null;
-      const cachedArt = artRow?.cache_key === artCacheKey ? artRow.data : null;
-      const cachedOpenings = openingsRow?.cache_key === openingsCacheKey ? openingsRow.data?.openings || null : null;
-      if (cachedArt) {
-        meta = { ...meta, ...(cachedArt.meta || {}) };
-        log({ event: 'room_analysis_cache_hit', room_id: room.id, render_id: renderId, style: styleName });
-      }
-      if (cachedFacts) meta = { ...meta, ...(cachedFacts.meta || {}) };
-      // Новизна на уровне комнаты: что уже было в прошлых рендерах, без нового vision-вызова.
-      const pastRenders = await q.rendersForRoom(room.id).catch(() => []);
-      const usedDirections = pastRenders.slice(-5).map(row => ({
-        focalZone: row.meta?.design_direction?.focalZone || null,
-        mainMove: row.meta?.design_direction?.mainMove?.action || row.meta?.design_direction?.mainMove?.target || '',
-        palette: [
-          ...(row.meta?.art_direction?.palette || []).map(color => color?.name || color?.hex).filter(Boolean),
-          // Новые рендеры хранят accent, старые — accentHex.
-          (row.meta?.variability?.accent ?? row.meta?.variability?.accentHex) || null,
-        ].filter(Boolean),
-      })).filter(item => item.focalZone || item.mainMove || item.palette.length);
-      const variety = pickVariety(room, { name: styleName, key: styleInfo?.key || '' }, renderId, usedDirections);
-      // История для direction — по пользователю (как раньше), а не только по комнате.
-      let directionHistory = usedDirections.map(item => ({ main_move: item.mainMove, focal_zone: item.focalZone }));
-      if (room.user_id) {
-        try {
-          const registry = await q.designRegistryForUser(room.user_id);
-          const registryHistory = registry
-            .map(row => ({ main_move: row.main_move, focal_zone: row.focal_zone }))
-            .filter(item => item.main_move || item.focal_zone);
-          if (registryHistory.length) directionHistory = registryHistory.slice(-5);
-        } catch { /* остаётся история комнаты */ }
-      }
-
-      let styleUserRef = false;
       const styleRefUrls = [];
       imageMap = [{ role: precleanedShell ? 'source room or prepared empty shell' : 'source room', label: 'the only authority for architecture, camera and room proportions' }];
       if (styleMode === 'reference') {
         const adminStyleRefs = styleInfo ? await q.styleReferences(styleInfo.id, roomType) : [];
         const styleRefs = await styleReferenceBuffers(room, styleInfo, adminStyleRefs);
-        styleUserRef = styleRefs.user;
         for (const ref of styleRefs.refs.slice(0, 1)) styleRefUrls.push(await bufferToDataUrl(ref.buf));
         const styleRole = kind => kind === 'material_board'
           ? 'art reference: material board — finishes, colors, light and styling only; never copy objects, layout or composition'
@@ -418,316 +336,16 @@ export async function processRender(renderId, claimedBy = null) {
         }
       }
 
-      // Артефакт «facts/repair»: объём ремонта по исходному фото и cleaned shell.
-      // Не зависит от стиля; идёт параллельно с арт-директором и layout.
-      let repairScope = cachedFacts?.repair_scope || null;
-      let factsFailed = false;
-      const repairPromise = cachedFacts ? Promise.resolve(repairScope) : (async () => {
-        if (MOCK_MODE) return null;
-        try {
-          const originalBuf = await getBuffer(room.photo_path || sourceStored);
-          const cleanedBuf = precleanedShell ? await getBuffer(precleanedShell) : null;
-          const repair = await buildRepairScope({
-            originalImageDataUrl: await bufferToDataUrl(originalBuf),
-            cleanedImageDataUrl: cleanedBuf ? await bufferToDataUrl(cleanedBuf) : null,
-            roomType,
-            style: styleName,
-            styleDescription: styleInfo?.prompt_description || '',
-            sessionId: `render:${renderId}`,
-          });
-          if (repair?.repairScope) {
-            meta.repair_scope = repair.repairScope;
-            meta.repair_prompt_version = repair.promptVersion ?? null;
-            addCost('repair_scope', repair.cost);
-            log({ event: 'repair_scope_ok', room_id: room.id, render_id: renderId, input: precleanedShell ? 'cleaned_shell' : 'original', floor: repair.repairScope.floor?.action || null, ceiling: repair.repairScope.ceiling?.action || null, doors: repair.repairScope.doors?.action || null, cost_usd: repair.cost ?? null });
-            return repair.repairScope;
-          }
-          log({ event: 'repair_scope_empty', room_id: room.id, render_id: renderId });
-          return null;
-        } catch (e) {
-          log({ event: 'repair_scope_error', room_id: room.id, render_id: renderId, error: String(e.message || e).slice(0, 300) });
-          factsFailed = true;
-          return null;
-        }
-      })();
-      meta.art_direction_input = precleanedShell ? 'cleaned_shell' : 'original';
-
-      // Артефакт «art direction»: факты по фото + (при концепции) замысел — один vision-вызов.
-      let artDirection = cachedArt?.art_direction || '';
-      let architectureFacts = cachedArt?.architecture_facts || null;
-      let estimatedDimensions = cachedArt?.dimensions || roomDimensions;
-      let effectiveKeepFurniture = cachedArt?.effective_keep_furniture ?? keepFurniture;
-      let artFailed = false;
-      // Fallback-бриф мебели запускается внутри artPromise параллельно с layout.
-      let briefPromise = null;
-      const artPromise = (MOCK_MODE || cachedArt) ? Promise.resolve(null) : (async () => {
-        try {
-          const adStart = Date.now();
-          const adBuf = await getBuffer(precleanedShell || room.photo_path || sourceStored);
-          const ad = await buildArtDirection({
-            imageDataUrl: await bufferToDataUrl(adBuf),
-            roomType,
-            style: styleName,
-            styleDescription: styleInfo?.prompt_description || '',
-            dimensions: roomDimensions,
-            keepFurniture,
-            sessionId: `render:${renderId}`,
-            modelKey: render.model_key || getModelConfig().render,
-            styleId: styleInfo?.key || '',
-            conceptId: conceptKey || '',
-            usedDirections: directionHistory,
-          });
-          if (ad && keepFurniture && ad.existingFurniture === null) {
-            // Старый промт дизайнера мог не вернуть existing_furniture — уточняем брифом.
-            // Раньше вызов шёл последовательно и добавлял ~20–40 с к критическому пути;
-            // теперь бриф запускается параллельно с layout и подхватывается ниже.
-            try {
-              briefPromise = (async () => {
-                const brief = await analyzeRoomBrief({ imageDataUrl: await bufferToDataUrl(adBuf), roomType });
-                if (Array.isArray(brief?.existing_furniture)) ad.existingFurniture = brief.existing_furniture;
-                if (brief?.architecture) architectureFacts = brief.architecture;
-                return brief;
-              })();
-            } catch { /* остаётся null */ }
-          }
-          if (ad && keepFurniture && Array.isArray(ad.existingFurniture) && ad.existingFurniture.length === 0) {
-            effectiveKeepFurniture = false;
-            meta.empty_room_detected = true;
-            log({ event: 'empty_room_detected', room_id: room.id, render_id: renderId });
-          }
-          if (ad?.roomDimensions) {
-            estimatedDimensions = {
-              ...ad.roomDimensions,
-              bedLength: roomDimensions?.bedLength ?? (isBedRoom ? 2 : null),
-              orientation: roomDimensions?.orientation || '',
-            };
-            meta.room_dimensions_estimate = ad.roomDimensions;
-            meta.lens = ad.lens || null;
-          }
-          if (ad) {
-            artDirection = ad.text || '';
-            artDirectionCost = ad.cost || 0;
-            addCost('art_direction', ad.cost);
-            meta.art_direction = { ...ad, ms: Date.now() - adStart };
-            if (ad.direction) {
-              meta.design_direction = { ...ad.direction, ms: Date.now() - adStart };
-              meta.concept_key = conceptKey;
-              log({ event: 'design_direction_ok', room_id: room.id, render_id: renderId, style: styleName, concept: conceptKey, focal_zone: ad.direction.focalZone, cost_usd: ad.cost ?? null, ms: Date.now() - adStart });
-              if (room.user_id) {
-                await q.recordDesignDirection({
-                  userId: room.user_id,
-                  roomId: room.id,
-                  roomType,
-                  styleKey: styleInfo?.key || null,
-                  conceptKey,
-                  focalZone: ad.direction.focalZone,
-                  mainMove: ad.direction.mainMove?.action || ad.direction.mainMove?.target || '',
-                  accepted: true,
-                });
-              }
-              try { await q.setRoomDesign(room.id, room.concept_key, ad.direction); } catch { /* метаданные не критичны */ }
-            } else if (ad.directionRequested) {
-              // Замысел запрошен, но контракт не пришёл: не кэшируем неполный артефакт.
-              artFailed = true;
-              log({ event: 'direction_missing', room_id: room.id, render_id: renderId, style: styleName, concept: conceptKey, cost_usd: ad.cost ?? null });
-            } else {
-              log({ event: 'art_direction_ok', room_id: room.id, render_id: renderId, style: styleName, room_type: roomType, palette: ad.palette?.length || 0, cost_usd: ad.cost ?? null, ms: Date.now() - adStart, facts_only: true });
-            }
-          } else {
-            log({ event: 'art_direction_empty', room_id: room.id, render_id: renderId, style: styleName, room_type: roomType });
-          }
-        } catch (e) {
-          log({ event: 'art_direction_error', room_id: room.id, render_id: renderId, error: String(e.message || e).slice(0, 300) });
-          artFailed = true;
-        }
-      })();
-
-      // Артефакт «layout»: расстановка для пустой комнаты. Стартует параллельно
-      // с арт-директором, когда пустота известна заранее (keep_furniture=false).
-      // При keep_furniture=true пустоту определяет только арт-директор
-      // (existing_furniture) — тогда layout догоняем после него (редкий случай).
-      let layoutPlan = null;
-      let layoutFailed = false;
-      let layoutBuildMs = null;
-      const buildLayout = async (dimensions, keepFurnitureValue) => {
-        const layoutStart = Date.now();
-        try {
-          const usedStrategies = pastRenders.map(row => row.meta?.layout_plan?.strategy).filter(Boolean).slice(-5);
-          const plan = await buildLayoutPlan({
-            photoPath: room.photo_path || sourceStored,
-            roomType,
-            dimensions,
-            brief: roomBriefText,
-            usedStrategies,
-            keepFurniture: keepFurnitureValue,
-            sessionId: meta.render_session,
-          });
-          return { plan, ms: Date.now() - layoutStart };
-        } catch (e) {
-          log({ event: 'layout_plan_error', room_id: room.id, render_id: renderId, error: String(e.message || e).slice(0, 300) });
-          layoutFailed = true;
-          return { plan: null, ms: Date.now() - layoutStart };
-        }
-      };
-      let layoutPromise = Promise.resolve(null);
-      // Layout стартует параллельно сразу — независимо от keep_furniture.
-      // Раньше при keep_furniture=true он ждал арт-директора, чтобы узнать, пустая
-      // ли комната: это добавляло лишнюю последовательную задержку. Запускаем всегда;
-      // если комната окажется меблированной, план просто не используется.
-      if (!MOCK_MODE && !cachedLayout) {
-        layoutPromise = buildLayout(roomDimensions, false);
-      }
-
-      let openingsPromise = Promise.resolve(cachedOpenings);
-      let openingsFailed = false;
-      if (BBOX_LOCK_ENABLED && !cachedOpenings && !MOCK_MODE) {
-        openingsPromise = (async () => {
-          try {
-            const openingsStart = Date.now();
-            const obuf = await getBuffer(room.photo_path || sourceStored);
-            const o = await buildOpenings({
-              imageDataUrl: await bufferToDataUrl(obuf),
-              roomType,
-              sessionId: meta.render_session,
-            });
-            if (o && !o.empty) {
-              addCost('openings', o.cost);
-              log({ event: 'openings_ok', room_id: room.id, render_id: renderId, windows: o.windows.length, doors: o.doors.length, builtins: o.builtins.length, confidence: o.confidence, cost_usd: o.cost ?? null, ms: Date.now() - openingsStart });
-              return o;
-            }
-            log({ event: 'openings_empty', room_id: room.id, render_id: renderId, confidence: o?.confidence || null, ms: Date.now() - openingsStart });
-            return null;
-          } catch (e) {
-            log({ event: 'openings_error', room_id: room.id, render_id: renderId, error: String(e.message || e).slice(0, 300) });
-            openingsFailed = true;
-            return null;
-          }
-        })();
-      }
-
-      // Ждём vision-этапы: repair, layout и openings уже идут параллельно с арт-директором.
-      const [repairResult, , layoutResult, openingsResult] = await Promise.all([repairPromise, artPromise, layoutPromise, openingsPromise]);
-      repairScope = repairResult;
-      const openings = openingsResult || null;
-      if (openings) {
-        meta.openings = { windows: openings.windows.length, doors: openings.doors.length, builtins: openings.builtins.length, confidence: openings.confidence, assumptions: openings.assumptions };
-      }
-      // Догоняем fallback-бриф (мог идти параллельно с layout).
-      if (briefPromise) await briefPromise.catch(() => {});
-
-      let rawLayout = layoutResult?.plan ?? null;
-      if (layoutResult) layoutBuildMs = layoutResult.ms;
-      // Если комната меблированная (effectiveKeepFurniture=true), план пустой комнаты
-      // ниже не применяется — пустой блок здесь не нужен.
-
-      // Финализация layout для пустой комнаты: подгонка под финальные размеры
-      // и направление арт-директора (они готовы после Promise.all).
-      const emptyRoom = !effectiveKeepFurniture;
-      if (!MOCK_MODE && emptyRoom) {
-        if (cachedLayout) {
-          const cachedPlan = cachedLayout.layout_plan || null;
-          meta = { ...meta, ...(cachedLayout.meta || {}) };
-          if (cachedPlan?.items?.length) {
-            // Кэш хранит план, подогнанный под vision-размеры на момент сохранения.
-            // Ключ layoutKey берёт сырые roomDimensions (часто null), поэтому при
-            // переоценке размеров пере-подгоняем план под текущие estimatedDimensions,
-            // а не переиспользуем устаревший масштаб.
-            const fitted = fitLayoutPlan({ plan: cachedPlan, dimensions: estimatedDimensions, roomType, artDirection });
-            layoutPlan = fitted.plan;
-            if (fitted.artDirection) artDirection = fitted.artDirection;
-            meta.layout_fit = fitted.fit;
-            log({ event: 'layout_plan_cache_hit', room_id: room.id, render_id: renderId, items: layoutPlan.items.length, zones: layoutPlan.zones.length });
-          }
-        } else if (isCompleteLayoutPlan(rawLayout)) {
-          addCost('layout', rawLayout.cost);
-          const fitted = fitLayoutPlan({ plan: rawLayout, dimensions: estimatedDimensions, roomType, artDirection });
-          layoutPlan = fitted.plan;
-          if (fitted.artDirection) artDirection = fitted.artDirection;
-          meta.layout_fit = fitted.fit;
-          if (fitted.dropped.length) log({ event: 'layout_fit_dropped', room_id: room.id, render_id: renderId, dropped: fitted.fit?.dropped, needed_cm: fitted.fit?.neededCm, width_m: fitted.fit?.widthM });
-          meta.layout_plan = layoutPlan;
-          meta.layout_validation = layoutPlan.validation || null;
-          meta.layout_assumptions = layoutPlan.assumptions || [];
-          log({ event: 'layout_plan_ok', room_id: room.id, render_id: renderId, items: layoutPlan.items.length, zones: layoutPlan.zones.length, validation: layoutPlan.validation?.result || null, cost_usd: layoutPlan.cost ?? null, ms: layoutBuildMs });
-        } else {
-          if (rawLayout) {
-            addCost('layout', rawLayout.cost);
-            meta.layout_plan_skipped = { status: rawLayout.status, strategy: rawLayout.strategy, questions: rawLayout.questions || [], missing_inputs: rawLayout.missing_inputs || [] };
-          }
-          layoutPlan = null;
-          log({ event: 'layout_plan_empty', room_id: room.id, render_id: renderId, status: meta.layout_plan_skipped?.status || null });
-        }
-      }
-
-      // Сохраняем каждый артефакт отдельно до image-вызова. Неполный артефакт
-      // (ошибка его агента) не кэшируем: повторный рендер должен попробовать снова.
-      if (!MOCK_MODE) {
-        const snapshotOf = keys => {
-          const snapshotMeta = {};
-          for (const key of keys) if (meta[key] !== undefined) snapshotMeta[key] = meta[key];
-          return snapshotMeta;
-        };
-        if (shouldCacheRoomAnalysis({ cached: Boolean(cachedFacts), failed: factsFailed })) {
-          await q.upsertRoomAnalysis(room.id, 'facts', factsCacheKey, {
-            repair_scope: repairScope,
-            repair_prompt_version: meta.repair_prompt_version ?? null,
-            meta: snapshotOf(['repair_scope', 'repair_prompt_version']),
-          }).catch(e => log({ event: 'room_analysis_cache_save_error', room_id: room.id, render_id: renderId, artifact: 'facts', error: String(e.message || e).slice(0, 300) }));
-        }
-        if (shouldCacheRoomAnalysis({ cached: Boolean(cachedArt), failed: artFailed })) {
-          await q.upsertRoomAnalysis(room.id, 'art', artCacheKey, {
-            dimensions: estimatedDimensions,
-            effective_keep_furniture: effectiveKeepFurniture,
-            art_direction: artDirection,
-            architecture_facts: architectureFacts,
-            meta: snapshotOf(['art_direction', 'design_direction', 'concept_key', 'room_dimensions_estimate', 'lens', 'empty_room_detected']),
-          }).catch(e => log({ event: 'room_analysis_cache_save_error', room_id: room.id, render_id: renderId, artifact: 'art', error: String(e.message || e).slice(0, 300) }));
-        }
-        if (emptyRoom && isCompleteLayoutPlan(layoutPlan) && shouldCacheRoomAnalysis({ cached: Boolean(cachedLayout), failed: layoutFailed })) {
-          await q.upsertRoomAnalysis(room.id, 'layout', layoutCacheKey, {
-            layout_plan: layoutPlan,
-            meta: snapshotOf(['layout_plan', 'layout_validation', 'layout_assumptions', 'layout_plan_skipped', 'layout_fit']),
-          }).catch(e => log({ event: 'room_analysis_cache_save_error', room_id: room.id, render_id: renderId, artifact: 'layout', error: String(e.message || e).slice(0, 300) }));
-        }
-        if (BBOX_LOCK_ENABLED && openings && shouldCacheRoomAnalysis({ cached: Boolean(cachedOpenings), failed: openingsFailed })) {
-          await q.upsertRoomAnalysis(room.id, 'openings', openingsCacheKey, {
-            openings,
-            meta: snapshotOf(['openings']),
-          }).catch(e => log({ event: 'room_analysis_cache_save_error', room_id: room.id, render_id: renderId, artifact: 'openings', error: String(e.message || e).slice(0, 300) }));
-        }
-      }
-
-      prompt = buildPrompt({
+      prompt = buildFastPrompt({
         style: styleName,
-        priceTier,
-        budget: room.budget,
-        products: [],
-        palette: room.palette || 'none',
-        accent: room.accent || 'none',
-        hasStyleRef: styleRefUrls.length > 0,
-        userStyleRef: styleUserRef,
         styleDescription: styleInfo?.prompt_description || '',
         roomType,
-        keepFurniture: effectiveKeepFurniture,
-        // В базовом кадре товаров нет: каталог подключается после генерации.
-        // Это сохраняет поведение A/B (products: [], useCatalog: false).
-        useCatalog: false,
-        imageMap,
-        dimensions: estimatedDimensions,
-        artDirection,
-        repairScope,
-        productRefs: false,
-        layoutPlan,
-        architectureFacts,
-        accentHex: variety?.accent || null,
-        novelty: variabilityPrompt(variety),
-        openings,
-        signatureMove: artDirection?.signatureMove || '',
+        keepFurniture,
+        dimensions: roomDimensions,
       });
 
       referenceImagesB64 = [...styleRefUrls];
       meta.style_id = styleInfo?.id || null;
-      meta.variability = variety || null;
       meta.style_reference_mode = styleMode;
       meta.user_style_ref_ignored = Boolean(room.style_ref_path && styleMode !== 'reference');
       meta.budget = room.budget;
