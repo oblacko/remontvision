@@ -21,13 +21,11 @@ flowchart LR
   C --> CL["cleanup при первом enqueue (async, если включён)"]
   C --> W["Worker: claim + lease"]
   CL --> W
-  W --> V["repair_scope ∥ art_direction + direction ∥ layout"]
-  V --> P["buildPrompt (design-first)"]
-  P --> I["design: FLUX 3 Image"]
+  W --> P["buildFastPrompt"]
+  P --> I["design: один image-вызов (FLUX 3 Image)"]
   I --> S["fitAspect + storage"]
-  S --> R["architect review (vision)"]
-  R --> ANA["analysis: surfaces/RAL/electrical/suggestions"]
-  ANA --> DONE["render done"]
+  S --> QA["architecture QA (env, default off)"]
+  QA --> DONE["render done"]
 ```
 
 ### 1. Ввод
@@ -52,33 +50,26 @@ flowchart LR
 
 ### 4. Vision-этапы
 
-- `repair_scope` — объём ремонта (пол/потолок/стены/двери), параллельно с арт-директором.
-- `art_direction` — один vision-вызов: размеры, объектив, мебель, палитра и (при концепции) `direction` в том же JSON.
-- `layout` — планировщик стартует параллельно с арт-директором всегда; применяется только для пустой комнаты (план меблированной комнаты отбрасывается).
+С 2026-12-02 в базовом рендере их нет: один image-вызов, без `repair_scope`, арт-директора и layout-плана. Vision остаётся в правках (товарный QA) и в разборе интерьера по кнопке.
 
 ### 5. Direction и кэш
 
-- Один vision-вызов арт-директора: факты по фото + поле `direction` при выбранной концепции; без концепции — `facts_only`.
-- Кэш `room_analysis` (миграция `059`): фото/shell, стиль, концепт, `keepFurniture`, размеры. Повторный рендер пары не платит за vision.
-- `generation_cache` — только layout-план (TTL 30 дней).
-- История для direction — `design_registry` пользователя + последние рендеры комнаты.
-- Отдельного `designeragent` и `DIRECTION_CACHE_*` больше нет.
+- Direction, кэш `room_analysis` и `generation_cache` базовой генерацией не используются: воркер их не читает и не пишет.
+- Модули `src/artdirector.js`, `src/roomanalysis.js`, `src/variability.js`/`variety.js`, `src/layoutagent.js`, `src/openings.js`, `src/bboxprompt.js` остаются в репо; арт-директор вызывается только из `/api/estimate-room`.
 
 ### 6. Промт
 
-`src/openrouter.js`:
+Базовый промт собирает `buildFastPrompt` (`src/fastprompt.js`), ~1,7К символов:
 
-- карта изображений: исходник + необязательный art ref; product refs нет;
-- `ARCHITECTURE LOCK`, `GEOMETRY LOCK`, `ART DIRECTION`, `VARIABILITY`, `ROOM DIMENSIONS AND SCALE`, `SCALE PLAN`, `BED SIZE`, `RADIATOR COVERS`;
-- `KEEP EXACTLY`, `FURNITURE MODE`, `CHANGE / DEEP TRANSFORMATION`, `COMPOSITION`, `LIGHTING DESIGN`;
-- `CLEANUP / REALISM`, `WINDOW STYLING`, `LIFE & STYLING`, `PINTEREST-LEVEL STYLING`;
-- `STYLE`, `MATERIAL CLASS`, `OUTPUT`, `AVOID`.
+- карта изображений: исходник + необязательный art ref; product refs нет; при наличии art ref его роль добавляется блоком `IMAGE 2 — STYLE REFERENCE`;
+- блоки `TASK`, `ARCHITECTURE LOCK`, `STYLE`, `ROOM`, `FURNITURE`, `FINISHED INTERIOR`, `OUTPUT`; условно — `CONCEPT` после STYLE и `DIMENSIONS` перед OUTPUT;
+- правила — константы в коде; у типов комнат — поле `fast` в `src/roomtypes.js`; описание стиля — `styles.prompt_description` или словарь `STYLES`; описание концепции — `conceptById` из `src/designdata.js`.
 
-Правила редактируются в админке «Промт» (`app_settings.prompt.rules.v1`), дефолты — `src/promptconfig.js`. Известный баг: `catalogOn`, `styling` не доходят до генерации; `furnitureOff` исправлен. Регрессия промтов — `npm run test:regression`.
+Правила админки (`app_settings.prompt.rules.v1`, `src/promptconfig.js`) base-генерацией не используются. Edit/move-промты — `buildEditPrompt`/`buildMoveRemovalPrompt` в `src/openrouter.js`. Регрессия промтов — `npm run test:regression`.
 
 ### 7. Очистка и image generation
 
-- При `keep_furniture=false` + включённой очистке: FLUX 3 Klein запускается асинхронно при первом enqueue, shell хранится в `rooms.precleaned_shell_path`; `processRender` ждёт его ≤3 мин, затем рисует по shell.
+- При `keep_furniture=false` + включённой очистке: FLUX 3 Klein запускается асинхронно при первом enqueue, shell хранится в `rooms.precleaned_shell_path`; `processRender` ждёт его до 30 с (`RENDER_SHELL_WAIT_MS`), затем рисует по shell.
 - Основной вызов — FLUX 3 Image (модель/разрешение из админки), 1K/auto по умолчанию.
 - `resolution` не отправляется для моделей, которые его не поддерживают (FLUX 2 Pro).
 - Выход прогоняется через `fitAspect` к пропорции исходника; стоимость (`usage.cost`) — в `renders.cost_usd`. Стоимость cleanup — в `rooms.cleanup_cost_usd`.
@@ -109,19 +100,13 @@ flowchart LR
 
 ## Логи и метрики
 
-- `render_start`, `repair_scope_ok`, `art_direction_ok`, `design_direction_ok`, `room_analysis_cache_hit`, `room_cleanup_done`, `room_cleanup_wait_timeout`, `render_analysis_auto`, `render_image_ok`, `render_done`, `render_error`, `render_lease_lost`.
+- `render_start`, `room_cleanup_done`, `room_cleanup_wait_timeout`, `render_analysis_auto`, `render_image_ok`, `render_done`, `render_error`, `render_lease_lost`.
 - `renders.prompt`, `renders.meta`, `renders.cost_breakdown`.
 - Замеры ёмкости: [ops/QUEUE-CAPACITY.md](ops/QUEUE-CAPACITY.md).
 
-## BBOX-заморозка архитектуры (экспериментальная)
+## BBOX-заморозка архитектуры (вне пайплайна)
 
-`BBOX_LOCK_ENABLED` включён по умолчанию. Перед генерацией запускается vision-детектор проёмов (`src/openings.js`): окна, двери и крупные встроенные элементы получают bbox в сетке 0–1000. Кэш `room_analysis` (артефакт `openings`) делает повторные рендеры комнаты бесплатными.
-
-Результат вставляется в базовый промт как FLUX 3 bbox JSON: Keep-строки с `from=ref_image_0`, `src_bbox=tgt_bbox`, и id-ссылки (`<window_1>`) в теле промпта, чтобы upsampler не сбросил аннотации.
-
-Для пустых комнат планировщик (`src/layoutagent.js`) тоже может возвращать `frame_bbox` для отдельно стоящей мебели. Эти предметы добавляются в тот же bbox JSON как New-строки (`from: null`) и упоминаются в теле промпта (`<sofa_1>`), фиксируя положение новой мебели без передачи её как референсного изображения.
-
-Отключить фичу можно переменной `BBOX_LOCK_ENABLED=false`.
+С 2026-12-02 базовый рендер bbox-заморозку не использует: `src/openings.js` и `src/bboxprompt.js` остаются в репо, но воркером не вызываются, `BBOX_LOCK_ENABLED` ни на что не влияет.
 
 ## Каталог 32 стилей
 
@@ -133,19 +118,13 @@ flowchart LR
 
 Матрица совместимости — 32 × 10 (320 ячеек). `prompt_en` пишется по гайду FLUX 3: полный сцен-капшн, свет с направлением, hex+имя цвета, камера, позитивные формулировки.
 
-## Designer signature move
+## Designer signature move (вне пайплайна)
 
-Арт-директор (`src/artdirector.js`, `src/designerprompt.js`) теперь возвращает `signature_move` — один конкретный авторский приём для комнаты. Он вставляется в базовый промт отдельным блоком `DESIGNER SIGNATURE MOVE`, чтобы модель чётко исполнила главный дизайнерский жест и не растворила его в общем тексте.
+С 2026-12-02 арт-директор в базовой генерации не вызывается, блок `DESIGNER SIGNATURE MOVE` в промт не попадает. Код (`src/artdirector.js`, `src/designerprompt.js`) остаётся в репо.
 
-## Вариативность (variability axes)
+## Вариативность (variability axes, вне пайплайна)
 
-`src/variety.js` + `src/designdata.js` дают детерминированную вариативность повторных рендеров:
-- акцентный цвет ротируется внутри палитры стиля по `seed` (render id);
-- emphasis меняет композиционный фокус;
-- оси стиля (`temperature`, `light`, `texture`, `density`/`contrast`/`geometry`, `styling`, `composition`) выбираются по `seed` и переводятся в конкретные execution-инструкции в промте;
-- avoid-список не повторяет последние 5 focal_zone / main_move / palette direction.
-
-Оси не переопределяют палитру, акцент, геометрию и bbox-заморозку.
+С 2026-12-02 базовая генерация variability не использует: `src/variety.js`/`src/variability.js` остаются в репо, но воркером не вызываются. Повторные рендеры с одинаковыми стилем и концепцией отличаются только за счёт самой модели; разные концепции дают разные блоки CONCEPT.
 
 ## Architecture QA
 
@@ -157,9 +136,8 @@ flowchart LR
 - Нет inpainting люстр/розеток.
 - Один провайдер — OpenRouter.
 - Style-ref/hero-референсы выключены по умолчанию.
-- BBOX-заморозка требует включения `BBOX_LOCK_ENABLED` и проверки на canary.
-- Часть правил админки не применяется: `catalogOn`, `styling` (см. выше).
-- Direction/акцент для кастомных admin-стилей без статической палитры — ограничены.
+- Правила админки (`promptconfig`: `catalogOn`, `styling` и др.) base-генерацией не применяются — промт собирается из констант `src/fastprompt.js`.
+- Direction/акцент/variability/bbox-заморозка в base-генерации не используются (см. выше).
 
 ## Связанные документы
 

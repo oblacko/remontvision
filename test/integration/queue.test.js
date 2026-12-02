@@ -6,6 +6,8 @@ import { createUser, seedRoom, insertRender } from '../support/helpers.js';
 import { q, pool } from '../../src/db.js';
 import { enqueueRenderWithCredit, grantCredits, restoreCreditForRender } from '../../src/payments.js';
 import { processRender } from '../../src/jobs.js';
+import { buildFastPrompt } from '../../src/fastprompt.js';
+import { resetStyleConfig, saveStyleConfig } from '../../src/styleconfig.js';
 
 after(closeTestApp);
 
@@ -33,6 +35,59 @@ test('claimed render is processed to done in mock mode', async () => {
   assert.match(String(render.image_path), /^renders\//);
   assert.equal((await q.getRoom(room.id)).status, 'done');
   assert.equal(await q.creditBalance(user.id), 2);
+});
+
+test('base render uses fast prompt without legacy analysis artifacts', async () => {
+  await createTestApp();
+  const { room, renderId } = await seedQueuedRender();
+  await pool.query(
+    `UPDATE rooms
+     SET keep_furniture = false, room_width_m = 3.4, room_length_m = 4.2, room_height_m = 2.7,
+         concept_key = 'accent_block'
+     WHERE id = $1`,
+    [room.id],
+  );
+
+  await q.claimNextRender();
+  await processRender(renderId);
+
+  const render = await q.getRender(renderId);
+  const styleInfo = await q.styleByName(room.style);
+  const concept = 'один тёмный или насыщенный объём (стена, нижние фасады), остальное — нейтральная рама. Спокойные зоны: верх стен, потолок.';
+  assert.equal(render.status, 'done');
+  assert.match(render.prompt, /CONCEPT\nInterpret the style through this design concept: один тёмный или насыщенный объём/);
+  assert.equal(render.prompt, buildFastPrompt({
+    style: room.style,
+    styleDescription: styleInfo?.prompt_description || '',
+    roomType: room.room_type,
+    keepFurniture: false,
+    dimensions: { width: 3.4, length: 4.2, height: 2.7 },
+    concept,
+  }));
+  for (const field of ['repair_scope', 'art_direction', 'design_direction', 'variability', 'layout_plan', 'openings']) {
+    assert.equal(render.meta[field], undefined, `legacy meta field: ${field}`);
+  }
+  for (const artifact of ['facts', 'art', 'layout', 'openings']) {
+    assert.equal(await q.roomAnalysis(room.id, artifact), null, `legacy room_analysis artifact: ${artifact}`);
+  }
+});
+
+test('base render describes an attached style reference in the prompt', async () => {
+  await createTestApp();
+  const { renderId } = await seedQueuedRender();
+  await saveStyleConfig({ mode: 'swatches' });
+  try {
+    await q.claimNextRender();
+    await processRender(renderId);
+
+    const render = await q.getRender(renderId);
+    assert.equal(render.status, 'done');
+    assert.match(render.prompt, /IMAGE 2 — STYLE REFERENCE\nstyle material board — palette, finishes and light temperature only; never copy architecture, windows, doors, layout or composition\n\nSTYLE/);
+    assert.equal(render.meta.style_reference_mode, 'swatches');
+    assert.equal(render.meta.refs.length, 2);
+  } finally {
+    await resetStyleConfig();
+  }
 });
 
 test('failed render is marked error and the credit is restored once', async () => {

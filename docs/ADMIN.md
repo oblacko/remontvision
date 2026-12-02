@@ -40,7 +40,7 @@ URL: `/admin`
 
 Правила в `app_settings.prompt.rules.v1`, дефолты — `src/promptconfig.js`. Поля: свет, размеры, геометрия (`GEOMETRY LOCK`), план масштаба, кровать, радиаторы, уборка/техника, окна/текстиль, Pinterest, фотография, мебель, каталог, дополнительно, запреты.
 
-**Известный баг:** `catalogOn`, `styling` не доходят до генерации; `furnitureOff` исправлен. Остальные правила применяются. Подробно — [docs/redesign](redesign/2026-11-11-redesign-codebase/redesign.md).
+С 2026-12-02 эти правила base-генерацией не применяются: base-промт собирается из констант `src/fastprompt.js` (бывший `buildPrompt` удалён). Админка «Промт» сохраняет значения, но в генерацию они не попадают. Подробно — [docs/redesign](redesign/2026-11-11-redesign-codebase/redesign.md).
 
 ## Стили
 

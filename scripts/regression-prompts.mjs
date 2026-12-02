@@ -8,9 +8,7 @@ import crypto from 'node:crypto';
 
 process.env.OPENROUTER_API_KEY ||= 'regression-no-calls';
 
-const { buildPrompt } = await import('../src/openrouter.js');
-const { getPromptConfig } = await import('../src/promptconfig.js');
-const { buildRoomVariability, variabilityPrompt } = await import('../src/variability.js');
+const { buildFastPrompt } = await import('../src/fastprompt.js');
 
 const OUT_DIR = path.join(process.cwd(), 'docs', 'regression');
 const BASELINE = path.join(OUT_DIR, 'baseline.json');
@@ -29,23 +27,15 @@ const STYLES = ['Современный минимализм', 'Скандина
 const hash = text => crypto.createHash('sha256').update(text).digest('hex');
 
 function buildRun() {
-  const promptConfig = getPromptConfig();
   const cases = [];
   for (const room of ROOMS) {
     for (const style of STYLES) {
       const id = `${room.roomType} / ${style}`;
-      const variability = buildRoomVariability({ seed: id, styleName: style, keepFurniture: true });
-      const prompt = buildPrompt({
+      const prompt = buildFastPrompt({
         style,
         roomType: room.roomType,
-        priceTier: 'comfort',
-        budget: 150,
         keepFurniture: true,
-        useCatalog: false,
-        imageMap: [{ role: 'source room' }],
-        dimensions: room.bedLength ? { ...room.dimensions, bedLength: room.bedLength } : room.dimensions,
-        accentHex: variability.accentHex,
-        novelty: variabilityPrompt(variability),
+        dimensions: room.dimensions,
       });
       cases.push({
         id,
@@ -61,7 +51,6 @@ function buildRun() {
   return {
     version: 1,
     generated_at: new Date().toISOString(),
-    prompt_config_hash: hash(JSON.stringify(promptConfig)),
     cases,
   };
 }
@@ -121,7 +110,7 @@ if (!diffs.length) {
   process.exit(0);
 }
 
-const header = `baseline: ${baseline.generated_at}\ncurrent:  ${current.generated_at}\nconfig hash: ${baseline.prompt_config_hash} → ${current.prompt_config_hash}\n`;
+const header = `baseline: ${baseline.generated_at}\ncurrent:  ${current.generated_at}\n`;
 const diffText = [
   header,
   ...diffs.map(({ before, after }) => before ? naiveDiff(before, after) : `=== ${after.id} ===\n+ новый кейс без baseline`),

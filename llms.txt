@@ -25,11 +25,11 @@ AI-редизайн интерьера по фото: генерация (FLUX 3
 - Мульти-стиль: `items: [{style, concept}]` (1–10), каждый — отдельный рендер и кредит.
 - Кредиты: 10/20/60 (399/599/1499 ₽); первые 3 правки бесплатны, 4-я+ — 1 кредит.
 - Очистка выключена по умолчанию; style-ref/hero-референсы — режим `text` по умолчанию.
-- Direction кэшируется в `room_analysis` (артефакт art); отдельного direction-кэша нет.
+- Direction и кэш `room_analysis` с 2026-12-02 вне пайплайна: base-рендер — один image-вызов.
 - Очередь: lease 5 мин, heartbeat 30 с, reaper queued 24 ч / processing 60 мин, `WORKER_CONCURRENCY` 1–500 (default 100).
 - Image-вызовы идут параллельно в пределах семафора (система/провайдер/пользователь, `IMAGE_CONCURRENCY*` 100/12).
 - Каталог демо: 100 товаров, 0 URL; заказов нет. Legacy Yandex procurement не подключён; текущий подбор — MCP/catalog-service (бесплатно).
-- Известный баг: `furnitureOff`, `catalogOn`, `styling` не доходят до промта.
+- Правила админки «Промт» (`catalogOn`, `styling` и др.) base-генерацией не применяются — промт из констант `src/fastprompt.js`.
 - Тесты: unit + integration (75) + catalog pytest (72); CI-гейт перед деплоем.
 - Миграции: `001–053`, файла `048` нет.
 
@@ -38,9 +38,9 @@ AI-редизайн интерьера по фото: генерация (FLUX 3
 ```text
 src/server.js          HTTP API, auth, admin, share
 src/jobs.js            воркер, claim/lease, processRender
-src/openrouter.js      image/vision, buildPrompt, image-слот
+src/fastprompt.js      buildFastPrompt — base-промт
+src/openrouter.js      image/vision, edit/move-промты, image-слот
 src/db.js              pg pool, migrations, SQL
-src/designeragent.js   direction + кэш вариантов
 src/generationcache.js кэш AI-шагов (TTL)
 src/imageslot.js       семафор image-вызовов (система/провайдер/пользователь)
 src/workerknobs.js     WORKER_CONCURRENCY

@@ -1,6 +1,6 @@
 # AI-интеграция
 
-Провайдер генерации/vision изолирован в `src/openrouter.js`; direction — часть одного vision-вызова арт-директора (`src/artdirector.js`) с кэшем `room_analysis`. Актуальный пайплайн — [GENERATION.md](GENERATION.md).
+Провайдер генерации/vision изолирован в `src/openrouter.js`; base-промт собирает `src/fastprompt.js` (один image-вызов, без vision-стадий). Арт-директор (`src/artdirector.js`) и кэш `room_analysis` с 2026-12-02 генерацией не используются. Актуальный пайплайн — [GENERATION.md](GENERATION.md).
 
 ## Текущая конфигурация
 
@@ -22,7 +22,7 @@ export const MOCK_MODE;
 export function log(obj);
 export async function assertConfig();
 export async function listImageModels();
-export function buildPrompt({ style, priceTier, roomType, imageMap, keepFurniture, dimensions, artDirection, repairScope, layoutPlan, ... });
+export function buildFastPrompt({ style, styleDescription, roomType, keepFurniture, concept, styleRef, dimensions }); // src/fastprompt.js
 export function buildEditPrompt({ roomType, target, instruction, hasRef, refLabel, refDimensions });
 export async function generateRender({ prompt, sourceImageB64, referenceImagesB64, aspectRatio, resolution, model });
 export async function generateCleanupRender({ prompt, sourceImageB64, aspectRatio, model, resolution, aspect });
@@ -36,19 +36,16 @@ export function snapAspect(width, height, allowed);
 export const MAX_REFERENCES; // 4
 ```
 
-## Direction и кэш
+## Direction и кэш (вне пайплайна)
 
-- `buildArtDirection` (`src/artdirector.js`) — один vision-вызов: факты по фото + поле `direction` при выбранной концепции; без концепции или при конфликтной паре — `facts_only`.
-- `room_analysis` (миграция `059`): ключ по фото/shell/стилю/концепту/`keepFurniture`/размерам; повторный рендер той же пары не платит за vision.
-- `generation_cache` используется для layout-плана (TTL 30 дней), не для direction.
-- Отдельного direction-агента и `DIRECTION_CACHE_*` больше нет; история берётся из `design_registry` и последних рендеров комнаты.
+- С 2026-12-02 базовая генерация direction и кэш не использует: воркер `room_analysis`/`generation_cache` не читает и не пишет.
+- `buildArtDirection` (`src/artdirector.js`) вызывается только из `/api/estimate-room` (фронтендом не вызывается).
+- Отдельного direction-агента и `DIRECTION_CACHE_*` больше нет.
 
-## Арт-директор и repair scope
+## Арт-директор и repair scope (вне пайплайна)
 
-- `buildArtDirection` — vision по фото: размеры, объектив, мебель, палитра, свет.
-- `buildRepairScope` — объём ремонта; запускается параллельно с арт-директором.
-- `buildLayoutPlan` — только пустая комната; `fitLayoutPlan` проверяет проходы; `x_cm/y_cm` в промт не передаются, кэш по комнате, ≤5 прошлых стратегий.
-- Стоимость vision/design — в `renders.cost_breakdown`; стоимость cleanup — в `rooms.cleanup_cost_usd`; авто-разбор `PARSE_AUTO` — ключ `render_analysis_auto`.
+- `buildArtDirection`, `buildRepairScope`, `buildLayoutPlan` базовой генерацией не вызываются; код остаётся в репо (`src/artdirector.js`, `src/layoutagent.js`).
+- Стоимость design — в `renders.cost_breakdown`; стоимость cleanup — в `rooms.cleanup_cost_usd`; авто-разбор `PARSE_AUTO` — ключ `render_analysis_auto`.
 
 ## Возможности моделей
 

@@ -1,4 +1,4 @@
-// Генерация собственных референсов стилей: нейтральные room shells, hero-сцены из наших товаров,
+// Генерация собственных референсов стилей: нейтральные room shells, hero-сцены по стилю,
 // vision-скоринг и material boards. Результат — public/style-refs/*.webp + style-refs/seed.json.
 // Запуск: RENDER_MODEL=bytedance-seed/seedream-5-0-flash VISION_MODEL=google/gemini-3-flash-preview \
 //   node --env-file=.env scripts/generate-style-references.mjs
@@ -7,7 +7,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { q } from '../src/db.js';
 import { curateProducts, referenceImagesDetailed, hasImage } from '../src/curate.js';
-import { buildPrompt, generateRender, generateFromText, scoreStyleReference } from '../src/openrouter.js';
+import { generateRender, generateFromText, scoreStyleReference } from '../src/openrouter.js';
+import { buildFastPrompt } from '../src/fastprompt.js';
 import { imageSize } from '../src/imagesize.js';
 
 const ROOT = process.cwd();
@@ -32,8 +33,8 @@ const ROOM_SLUG = {
   'Кабинет': 'office',
 };
 const STYLING = {
-  'Спальня': 'Dress the bed with layered linen bedding, pillows and a throw. Add a rug, curtains, bedside lamps, art, books and a plant. The bed frame/finish must match the listed product, but the room must look finished and lived-in, never a bare mattress.',
-  'Гостиная (зал)': 'Style the sofa with cushions and a throw, add a rug, art, books, ceramics, plants and layered lighting. The sofa and furniture must match the listed products, but the room must feel finished and editorial.',
+  'Спальня': 'Dress the bed with layered linen bedding, pillows and a throw. Add a rug, curtains, bedside lamps, art, books and a plant. The room must look finished and lived-in, never a bare mattress.',
+  'Гостиная (зал)': 'Style the sofa with cushions and a throw, add a rug, art, books, ceramics, plants and layered lighting. The room must feel finished and editorial.',
   'Кухня': 'Style with ceramics, cutting boards, herbs, a runner, a bowl of fruit and warm under-cabinet light. Keep counters clean and uncluttered; the room must look like a finished project.',
   'Санузел': 'Style with folded towels, soap, a plant, a mirror and spa-like lighting. The room must look finished, calm and premium.',
   'Столовая': 'Set the table with ceramics, glassware, a runner and candles. Add art, a plant and a pendant that relates to the table. The room must look like a finished editorial dining space.',
@@ -110,24 +111,13 @@ async function processPair(style, roomType) {
     roomType,
     seed: `${style.key}:${roomType}`,
   });
-  const refs = await referenceImagesDetailed(curated.filter(hasImage), 4);
-  const refIds = new Set(refs.map(r => Number(r.product.id)));
-  const productsForPrompt = curated.map(p => ({ ...p, has_ref: refIds.has(Number(p.id)) }));
-  const imageMap = [
-    { role: 'source room', label: 'neutral shell — preserve architecture, camera and room proportions' },
-    ...refs.map(r => ({ role: 'product reference', label: `${r.product.name} — ${r.product.category}` })),
-  ];
-  const basePrompt = buildPrompt({
+  const basePrompt = buildFastPrompt({
     style: style.name,
-    priceTier: 'premium',
-    products: productsForPrompt,
-    roomType,
-    hasStyleRef: false,
     styleDescription: style.prompt_description || '',
-    imageMap,
+    roomType,
+    keepFurniture: false,
   });
   const shellData = `data:image/webp;base64,${fs.readFileSync(sh.full).toString('base64')}`;
-  const refData = refs.map(r => r.b64);
   const roomSlug = slug;
   const variants = [];
 
@@ -140,7 +130,6 @@ async function processPair(style, roomType) {
       const out = await generateRender({
         prompt: `${basePrompt}\n\nSTYLING FOR THE REFERENCE: ${STYLING[roomType] || 'Style the room with textiles, art, plants and layered lighting so it looks finished and editorial.'}\n\nART DIRECTION VARIATION: ${variation}. Editorial interior photography, no people, no text, no watermark.`,
         sourceImageB64: shellData,
-        referenceImagesB64: refData,
         aspectRatio: '3:2',
       });
       await toWebp(out.b64, file);

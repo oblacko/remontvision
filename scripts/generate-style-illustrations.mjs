@@ -4,12 +4,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DESIGN_STYLES } from '../src/designdata.js';
-import { buildPrompt, generateRender, snapAspect } from '../src/openrouter.js';
+import { generateRender, snapAspect } from '../src/openrouter.js';
+import { buildFastPrompt } from '../src/fastprompt.js';
 import { buildOpenings } from '../src/openings.js';
 import { imageSize, detectImageExt } from '../src/imagesize.js';
 import { modelCaps } from '../src/modelcaps.js';
 import { q } from '../src/db.js';
-import { designBrief } from './style-briefs.mjs';
 
 process.env.BBOX_LOCK_ENABLED = 'true';
 process.env.OPENINGS_MODEL = process.env.OPENINGS_MODEL || process.env.VISION_MODEL || 'google/gemini-3.1-pro-preview';
@@ -143,31 +143,12 @@ for (const [index, style] of styles.entries()) {
 
     const openings = await buildOpenings({ imageDataUrl: srcUrl, roomType: room.roomType });
 
-    const prompt = buildPrompt({
+    const prompt = buildFastPrompt({
       style: style.name,
-      priceTier: 'comfort',
-      products: [],
+      styleDescription: styleInfo?.prompt_description || style.prompt_en,
       roomType: room.roomType,
       keepFurniture,
-      useCatalog: false,
-      hasStyleRef: false,
-      styleDescription: styleInfo?.prompt_description || style.prompt_en,
-      imageMap: [{ role: 'source room', label: 'the only authority for architecture, camera and room proportions' }],
       dimensions: room.dims,
-      artDirection: '',
-      openings,
-      signatureMove: SIGNATURE_BY_STYLE[style.id] || '',
-      stylePalette: style.palette,
-      accentHex: style.palette.accent,
-      lightOverride: LIGHT_BY_STYLE[style.id] || '',
-      designContrast: true,
-      designBrief: [
-        designBrief(style.id, currentRoomKey, SOURCE_LAYOUT[sourcePath]?.[currentRoomKey] || ''),
-        'WINDOW LOCK — keep every window’s exact width, height, number of panes and mullions. Curtains frame each window and leave its full glazed width visible.',
-        openings?.windows?.[0]?.bbox
-          ? `WINDOW BBOX — the main window occupies the frame box [top ${openings.windows[0].bbox[0]}, left ${openings.windows[0].bbox[1]}, bottom ${openings.windows[0].bbox[2]}, right ${openings.windows[0].bbox[3]}] on the 0–1000 grid. Keep its width and height identical.`
-          : '',
-      ].filter(Boolean).join('\n'),
     });
     fs.writeFileSync(path.join(OUT, `${style.id}.prompt.txt`), prompt, 'utf8');
 

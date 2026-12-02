@@ -20,6 +20,7 @@ test('default room types include prompts, categories, slots and styling', () => 
     assert.ok(room.categories.length);
     assert.ok(room.slots.length);
     assert.ok(room.styling);
+    assert.ok(room.fast);
     assert.equal(room.active, true);
     assert.equal(typeof room.sort, 'number');
   }
@@ -41,6 +42,23 @@ test('room type validation rejects duplicates and unknown categories', () => {
   const badSlot = structuredClone(list);
   badSlot.find(room => room.name === 'Спальня').slots[0].categories = ['sofa'];
   assert.throws(() => validateRoomTypes(badSlot), /не входит в categories/);
+});
+
+test('legacy room type config backfills fast from defaults by room name', () => {
+  const legacy = getRoomTypeDefaults().map(room => {
+    const { fast, ...item } = room;
+    return item;
+  });
+
+  const normalized = validateRoomTypes(legacy);
+  assert.equal(
+    normalized.find(room => room.name === 'Спальня')?.fast,
+    'Bedroom: the bed is the focal point; calm, cozy, hotel-like comfort.',
+  );
+  assert.equal(
+    normalized.find(room => room.name === 'Кухня')?.fast,
+    'Kitchen: functional work zones and uncluttered surfaces; keep it a kitchen.',
+  );
 });
 
 test('inactive room type stays available for old rooms but is hidden from the public list', () => {

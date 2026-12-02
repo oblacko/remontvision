@@ -26,7 +26,8 @@ export function buildPassport({ render, room, now = new Date() } = {}) {
   const analysis = render?.analysis || {};
   const breakdown = analysis.breakdown || null;
   const direction = render?.meta?.design_direction || room?.design_direction || null;
-  const dimensions = render?.meta?.room_dimensions_estimate || null;
+  const estimatedDimensions = render?.meta?.room_dimensions_estimate || null;
+  const dimensions = estimatedDimensions || render?.meta?.dimensions || null;
 
   const surfaces = Array.isArray(analysis.surfaces)
     ? analysis.surfaces
@@ -118,7 +119,12 @@ export function buildPassport({ render, room, now = new Date() } = {}) {
     measure,
     limitations: LIMITS_TEXT,
     dimensions: dimensions
-      ? { width: dimensions.width ?? null, length: dimensions.length ?? null, height: dimensions.height ?? null, note: 'оценка по изображению, требует замера' }
+      ? {
+          width: dimensions.width ?? null,
+          length: dimensions.length ?? null,
+          height: dimensions.height ?? null,
+          note: estimatedDimensions ? 'оценка по изображению, требует замера' : 'указаны пользователем, требуют проверки на объекте',
+        }
       : null,
     generated_at: now.toISOString(),
   };

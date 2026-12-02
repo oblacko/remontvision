@@ -32,14 +32,13 @@
 - `claimNextRender`: `FOR UPDATE SKIP LOCKED` + lease 5 мин + `claimed_by`.
 - Heartbeat 30 с; requeue/reaper — только истёкшие lease; processing > 60 мин → error + refund.
 - `WORKER_CONCURRENCY` (1–500, default 100); image-вызовы — общий семафор (`IMAGE_CONCURRENCY*`: система/провайдер 100, пользователь 12).
-- Анализ комнаты кэшируется в `room_analysis` по фото/shell/стилю/концепту/`keepFurniture`/размерам; отдельного direction-кэша нет.
+- Анализ комнаты в `room_analysis` с 2026-12-02 воркером не используется (base-рендер — один image-вызов, без vision-стадий).
 - `IMAGE_MIN_GAP_MS=0`; 429 — до 4 попыток (10/20/40 с).
 
 ## Промт и стиль
 
-- `buildPrompt()`: TASK → ARCHITECTURE LOCK → ART DIRECTION → SCALE → KEEP → FURNITURE → RADIATOR/WINDOW/LIGHTING → STYLE → MATERIALS → OUTPUT/AVOID.
-- Правила в `app_settings.prompt.rules.v1`, дефолты `src/promptconfig.js`.
-- **Известный баг:** `catalogOn`, `styling` не доходят до промта; `furnitureOff` исправлен.
+- `buildFastPrompt()` (`src/fastprompt.js`): TASK → ARCHITECTURE LOCK → STYLE → ROOM → FURNITURE → FINISHED INTERIOR → (DIMENSIONS) → OUTPUT; правила — константы в коде.
+- Правила `app_settings.prompt.rules.v1` (`src/promptconfig.js`) base-генерацией не используются; бывший `buildPrompt` удалён.
 - Регрессия промтов: `npm run test:regression`, baseline в `docs/regression`.
 - Режимы стиля: `text` (default), `reference`, `swatches`.
 - 10 стилей × 10 концепций; 12 типов комнат.
@@ -72,7 +71,7 @@
 
 1. Реальный каталог (URL) — главный блокер запуска.
 2. Смета для новых рендеров не собирается.
-3. Часть правил админки не применяется (`catalogOn`, `styling`); direction/акцент кастомных стилей ограничены.
+3. Правила админки (`promptconfig`) base-генерацией не применяются; direction/акцент/variability вне пайплайна.
 4. Legacy procurement/статьи/Search Lab — что оставить.
 5. Бэкапы/диск/алерты.
 6. Inpainting и качество света/розеток.
