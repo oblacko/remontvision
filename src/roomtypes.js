@@ -5,6 +5,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Гостиная (зал)',
     prompt: 'living room',
+    fast: 'Living room: a seating area with a sofa is the heart of the room; make it inviting.',
     categories: ['sofa', 'armchair', 'coffee_table', 'rug', 'floor', 'paint', 'wallpaper', 'skirting', 'light', 'outlets', 'textile'],
     slots: [
       { key: 'sofa', categories: ['sofa'] },
@@ -31,6 +32,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Спальня',
     prompt: 'bedroom',
+    fast: 'Bedroom: the bed is the focal point; calm, cozy, hotel-like comfort.',
     categories: ['bed', 'wardrobe', 'rug', 'floor', 'paint', 'wallpaper', 'skirting', 'light', 'outlets', 'textile'],
     slots: [
       { key: 'bed', categories: ['bed'] },
@@ -56,6 +58,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Детская',
     prompt: "children's room",
+    fast: "Children's room: a safe sleeping and play area with flexible storage; keep it child-friendly.",
     categories: ['bed', 'desk', 'storage', 'rug', 'floor', 'paint', 'wallpaper', 'skirting', 'light', 'outlets', 'textile'],
     slots: [
       { key: 'bed', categories: ['bed'] },
@@ -82,6 +85,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Кухня',
     prompt: 'kitchen',
+    fast: 'Kitchen: functional work zones and uncluttered surfaces; keep it a kitchen.',
     categories: ['floor', 'paint', 'tile', 'skirting', 'countertop', 'cabinet', 'faucet', 'sink', 'light', 'outlets', 'appliance'],
     slots: [
       { key: 'floor', categories: ['floor'] },
@@ -108,6 +112,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Санузел',
     prompt: 'bathroom / WC',
+    fast: 'Bathroom: moisture-resistant materials; keep all plumbing in place.',
     categories: ['floor', 'tile', 'paint', 'countertop', 'cabinet', 'faucet', 'sink', 'toilet', 'shower', 'bathtub', 'light', 'outlets'],
     slots: [
       { key: 'floor', categories: ['floor'] },
@@ -133,6 +138,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Кладовка',
     prompt: 'storage room / pantry',
+    fast: 'Storage room: practical shelving and organized utility storage; keep it a pantry or utility space.',
     categories: ['storage', 'floor', 'paint', 'light', 'outlets', 'cabinet'],
     slots: [
       { key: 'storage', categories: ['storage'] },
@@ -154,6 +160,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Прихожая',
     prompt: 'entryway / hallway',
+    fast: 'Entryway: a clear path with practical storage and a welcoming first impression.',
     categories: ['storage', 'bench', 'floor', 'paint', 'wallpaper', 'skirting', 'light', 'outlets', 'cabinet', 'textile'],
     slots: [
       { key: 'storage', categories: ['storage'] },
@@ -178,6 +185,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Столовая',
     prompt: 'dining room',
+    fast: 'Dining room: a table and chairs for shared meals; keep circulation around the table.',
     categories: ['dining_table', 'dining_chair', 'sideboard', 'rug', 'floor', 'paint', 'wallpaper', 'skirting', 'light', 'outlets', 'textile'],
     slots: [
       { key: 'dining_table', categories: ['dining_table'] },
@@ -203,6 +211,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Кабинет',
     prompt: 'home office',
+    fast: 'Home office: a focused workspace with desk, chair and task lighting; keep it productive.',
     categories: ['desk', 'office_chair', 'storage', 'rug', 'floor', 'paint', 'wallpaper', 'skirting', 'light', 'outlets', 'textile'],
     slots: [
       { key: 'desk', categories: ['desk'] },
@@ -228,6 +237,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Балкон / лоджия',
     prompt: 'balcony / loggia',
+    fast: 'Balcony: a compact retreat with weather-resistant materials and a connection to the outdoors.',
     categories: ['floor', 'paint', 'light', 'outlets'],
     slots: [
       { key: 'floor', categories: ['floor'] },
@@ -247,6 +257,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Гардеробная',
     prompt: 'walk-in closet',
+    fast: 'Walk-in closet: organized storage with rails, shelves and a mirror; keep it functional.',
     categories: ['storage', 'floor', 'paint', 'light', 'outlets', 'cabinet'],
     slots: [
       { key: 'storage', categories: ['storage'] },
@@ -268,6 +279,7 @@ const DEFAULT_ROOM_TYPES = [
   {
     name: 'Другое',
     prompt: 'room of the type shown in the source photo',
+    fast: 'Keep the room purpose exactly as in the source photo.',
     categories: ['floor', 'paint', 'wallpaper', 'tile', 'skirting', 'countertop', 'cabinet', 'faucet', 'sink', 'toilet', 'shower', 'bathtub', 'light', 'outlets', 'appliance', 'textile'],
     slots: [
       { key: 'floor', categories: ['floor'] },
@@ -360,6 +372,7 @@ function normalizeRoomType(input, index) {
   return {
     name,
     prompt,
+    fast: cleanText(input.fast, `«${name}»: fast`),
     categories,
     slots: normalizedSlots,
     keep: cleanText(input.keep, `«${name}»: keep`),

@@ -20,6 +20,7 @@ test('default room types include prompts, categories, slots and styling', () => 
     assert.ok(room.categories.length);
     assert.ok(room.slots.length);
     assert.ok(room.styling);
+    assert.ok(room.fast);
     assert.equal(room.active, true);
     assert.equal(typeof room.sort, 'number');
   }
