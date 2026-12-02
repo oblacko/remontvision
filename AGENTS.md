@@ -16,10 +16,10 @@
 1. **Каталог демонстрационный.** 100 активных товаров, 0 URL; реальных заказов нет. Не утверждайте в UI/доках, что товар можно купить.
 2. **Не хардкодьте модели.** Render/vision/edit/cleanup/direction — в `app_settings` и `.env`, меняются через админку. Перед выводами проверяйте фактическую конфигурацию (`GET /api/health`, `/api/admin/settings/models`).
 3. **FLUX.2 Pro не принимает `resolution`.** Отправка даёт 400. `supportsResolution()` в `src/modelcaps.js` — Seedream и FLUX 3 Image/Klein. У FLUX возможна content moderation на спальнях.
-4. **Промт — два слоя:** код (`src/fastprompt.js` — базовый рендер, `src/openrouter.js` — edit/move-правки, `src/roomtypes.js`) и правила (`src/promptconfig.js` + `app_settings.prompt.rules.v1`) — правила редактируются в админке, но в генерацию сейчас не подключены (бывший `buildPrompt` удалён). Не «чините» вслепую — см. docs/redesign.
+4. **Base-промт — однопроходный.** Базовый рендер собирает `src/fastprompt.js` (~1,7К символов: TASK / ARCHITECTURE LOCK / STYLE / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT); правила — константы в коде, у типов комнат — поле `fast` в `src/roomtypes.js`. Правки (edit/move) — `buildEditPrompt`/`buildMoveRemovalPrompt` в `src/openrouter.js`. Старые правила `src/promptconfig.js` + `app_settings.prompt.rules.v1` base-путём не используются (бывший `buildPrompt` удалён). Не «чините» вслепую — см. docs/redesign.
 5. **Design-first.** Базовый кадр получает исходник + один art ref и текстовые материалы, без product refs. Следствие: `render_items` у новых базовых рендеров **пуст**. Товарная правка использует один product ref и обязательный vision QA; при отказе версия отклоняется, кредит возвращается.
 6. **Очередь.** Claim — `FOR UPDATE SKIP LOCKED` + lease + `claimed_by`; завершение/heartbeat проверяют владельца. Не добавляйте второй claim-механизм и не делайте blanket-requeue. `WORKER_CONCURRENCY` (env, 1–500, по умолчанию 100) — параллелизм; image-вызовы ограничиваются общим семафором (`src/imageslot.js`, лимиты `IMAGE_CONCURRENCY*`), а не advisory-lock.
-7. **Direction — часть арт-директора.** Один vision-вызов `src/artdirector.js` отдаёт факты по фото и (при выбранной концепции) поле `direction`; без концепции — `facts_only`. Повторные рендеры комнаты/стиля/концепта берутся из `room_analysis`. Отдельного direction-агента нет.
+7. **Direction и арт-директор вне пайплайна.** Базовый рендер — один image-вызов, без vision-стадий: `src/artdirector.js`, `src/roomanalysis.js`, `src/variety.js`/`variability.js`, `src/layoutagent.js`, `src/openings.js`, `src/bboxprompt.js` в генерации не вызываются (арт-директор остался только для `/api/estimate-room`). Не подключайте их обратно без явной задачи.
 8. **Секреты не коммитить.** `.env`, `ADMIN_KEY`, ключи OpenRouter/Robokassa/ЮKassa/Resend, пароль прокси — только на сервере/локально.
 
 ## Команды
@@ -70,8 +70,9 @@ node --check src/openrouter.js
 
 | Задача | Файлы |
 |---|---|
-| Промт, стиль, light/cleanup/Pinterest | `src/fastprompt.js` (база), `src/openrouter.js` (edit/move), `src/promptconfig.js` (админка) |
-| Размеры, кровать, радиаторы | `src/fastprompt.js` (DIMENSIONS-блок), `src/promptconfig.js` (админка) |
+| Промт базовой генерации, стиль | `src/fastprompt.js` (правила — константы в коде), `src/roomtypes.js` (поле `fast`) |
+| Промт правок (edit/move) | `src/openrouter.js` |
+| Размеры, радиаторы | `src/fastprompt.js` (DIMENSIONS, ARCHITECTURE LOCK) |
 | Правила комнат, слоты | `src/roomtypes.js` |
 | Direction и кэш | `src/artdirector.js`, `src/directionprompt.js`, `src/roomanalysis.js`, `src/variability.js` |
 | Черновик генерации | `web/src/lib/draft.ts`, `web/src/components/GenerationPanel.tsx` |
@@ -141,7 +142,7 @@ node --check src/openrouter.js
 - Legacy procurement (Yandex) не подключён; текущий подбор — MCP/catalog-service (бесплатно, один проход).
 - Style-ref/hero-референсы выключены по умолчанию (`text`).
 - Очистка комнаты выключена по умолчанию.
-- `catalogOn`/`styling` не доходят до промта (`furnitureOff` исправлен).
+- Настройки правил промта (`catalogOn`/`styling` и др. из `promptconfig`) base-генерацией не используются — base-промт собирается из констант в `src/fastprompt.js`.
 - Кнопка «Найти товары» скрыта в UI; MCP-эндпоинт работает.
 - Нет inpainting люстр/розеток.
 - Один провайдер (OpenRouter).

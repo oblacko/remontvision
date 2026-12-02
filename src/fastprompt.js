@@ -1,6 +1,6 @@
 import { roomTypeByName } from './roomtypes.js';
 
-// Словарь fallback-описаний стилей для быстрой генерации (копия из openrouter.js).
+// Словарь fallback-описаний стилей для быстрой генерации; ранее жил в openrouter.js (оттуда удалён).
 export const STYLES = {
   'Современный': 'modern minimalist interior, clean architectural lines, handleless matte cabinetry, warm layered lighting, refined materials, calm neutral palette',
   'Светлый': 'bright airy interior, white and light wood palette, lots of natural light, scandinavian, warm and calm',

@@ -2,7 +2,17 @@
 
 # История работ (что сделано)
 
-Дата обновления: 2026-11-22. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+Дата обновления: 2026-12-02. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+
+## 2026-12-02 — однопроходная базовая генерация (fastprompt)
+
+Базовый рендер переведён с многостадийного пайплайна на один проход. Ветка `fast-generation`, в прод не задеплоено.
+
+- **Новый модуль `src/fastprompt.js`:** `buildFastPrompt({ style, styleDescription, roomType, keepFurniture, dimensions })` собирает промт ~1,7К символов из блоков TASK / ARCHITECTURE LOCK / STYLE / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT. Правила — константы в коде; у типов комнат в `src/roomtypes.js` появилось поле `fast` (англ. однострочник).
+- **Base-рендер = один image-вызов** (`src/jobs.js`). Удалены вызовы repair scope, арт-директора, layout-плана, openings/bbox, кэша `room_analysis` и variability из base-пути. Модули `artdirector`/`layoutagent`/`openings`/`variety`/`roomanalysis`/`bboxprompt`/`promptconfig` остаются в репо, но генерацией не вызываются (арт-директор — только `/api/estimate-room`).
+- **Edit-ветка не изменена:** `buildEditPrompt`/`buildMoveRemovalPrompt`, product QA — как было.
+- **Удалено:** `buildPrompt`, `src/scaleplan.js`, 7 экспериментальных скриптов. `scripts/regression-prompts.mjs` строит 20 кейсов через `buildFastPrompt`; baseline перегенерирован (промты 1651–1749 символов).
+- **Метрики:** промт ~15,7К → ~1,7К символов; внешних вызовов на базовый рендер 5 → 1; ожидание результата p50 84 с → ~30–60 с ожидаемо (canary-замер отдельно).
 
 ## 2026-11-22 — SSR-страницы стилей отдают сгенерированные обложки (фикс разводки)
 

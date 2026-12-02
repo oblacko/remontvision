@@ -1,10 +1,14 @@
 # Статус проекта: что сделано и что работает
 
-**Дата:** 2026-11-22. **Прод:** `main`, деплой `41e6ff9` 2026-11-22 15:00 UTC. **Ветка:** `main`.
+**Дата:** 2026-12-02. **Прод:** `main`, деплой `41e6ff9` 2026-11-22 15:00 UTC. **Ветка:** `main`.
 
 Это единый источник истины о состоянии продукта. Остальные документы описывают механику; при расхождении верьте этому файлу и коду.
 
 ## Сделано за последние изменения
+
+### 2026-12-02
+- **Однопроходная базовая генерация (ветка `fast-generation`, в прод не задеплоено):** base-рендер = один image-вызов. Промт собирает `src/fastprompt.js` (`buildFastPrompt`, ~1,7К символов: TASK / ARCHITECTURE LOCK / STYLE / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT), правила — константы в коде, у типов комнат — поле `fast` в `src/roomtypes.js`. Из base-пути удалены repair scope, арт-директор, layout-план, openings/bbox, кэш `room_analysis` и variability; `buildPrompt` и `src/scaleplan.js` удалены. Edit-ветка (`buildEditPrompt`/`buildMoveRemovalPrompt`, product QA) не изменена. Промт ~15,7К → ~1,7К символов; вызовов на рендер 5 → 1; ожидание p50 84 с → ~30–60 с ожидаемо.
+- **Регрессия промтов:** `scripts/regression-prompts.mjs` строит 20 кейсов через `buildFastPrompt`, baseline перегенерирован (1651–1749 символов).
 
 ### 2026-11-22
 - **Обложки стилей → WebP:** сгенерированные `style-*.png` (32 стиля × public/dist, ~2 МБ каждый) сжаты в WebP quality 82 через `scripts/compress-style-images.mjs`; PNG удалены, `generatedStyleImage()` отдаёт WebP (~0.1–0.2 МБ). Набор ассетов `web/public/images` и `web/dist/images` идентичен (37 WebP на каталог). Задеплоено (`41e6ff9`, workflow `deploy` зелёный): на проде все 32 `image_url` в `/api/styles` — `.webp`, отдаются 200 с `content-type: image/webp`, старые `.png` — 404. SSR-страницы стилей (`/styles`, `/styles/{key}`) также отдают собственные `style-{key}.webp` (фикс `styleCoverUrl` — раньше 21/32 карточек падали в `style-modern.webp`).
@@ -57,10 +61,9 @@
 - `WORKER_CONCURRENCY` (env, 1–500, по умолчанию 100): больше рендеров в работе; image-вызовы идут параллельно в пределах семафора (`IMAGE_CONCURRENCY` 100 / `IMAGE_CONCURRENCY_USER` 12).
 
 ### Direction
-- Один vision-вызов арт-директора: факты по фото + поле `direction` (карточки стиля/концепции, история на входе). Без концепции или при конфликтной паре — `facts_only`, чтобы простые рендеры не дорожали.
-- Кэш `room_analysis` (миграция `059`): размеры, мебель, ремонт, арт-направление, `direction` и layout на комнату/стиль/концепт/`keepFurniture`/размеры. Повторный рендер не платит за vision.
-- Новизна — `src/variability.js`: акцент только из палитры стиля, seed-ротация, avoid последних 5 рендеров комнаты.
-- Замеры: `art_direction_ok`, `design_direction_ok`, `room_analysis_cache_hit`, `layout_plan_cache_hit`.
+- С 2026-12-02 вне пайплайна: базовый рендер — один image-вызов, без vision-стадий; арт-директор, `room_analysis`-кэш, layout и variability генерацией не вызываются.
+- Модули `src/artdirector.js`, `src/roomanalysis.js`, `src/variability.js`/`variety.js`, `src/layoutagent.js`, `src/openings.js`, `src/bboxprompt.js` остаются в репо; арт-директор (`analyzeRoomBrief`) используется только в `/api/estimate-room` (фронтендом не вызывается).
+- Историческая механика (до 2026-12-02): один vision-вызов арт-директора (факты + `direction`), кэш `room_analysis` (миграция `059`), новизна через `src/variability.js`; замеры `art_direction_ok`, `design_direction_ok`, `room_analysis_cache_hit`, `layout_plan_cache_hit`.
 
 ### Тесты и CI
 - Интеграционный харнесс: отдельная `<db>_test`, приложение без `listen`/воркеров, временный `DATA_DIR`, запрет S3 и нелокальной БД.
@@ -76,7 +79,7 @@
 | Генерация по фото | Работает (live/mock) | `POST /api/rooms` → `GET /api/rooms/:id` |
 | Мульти-стиль до 10 пар | Работает | `items: [{style, concept}]` |
 | Библиотека 32 стилей | Работает | `/styles`, `/styles/:id`, `GET /api/styles` |
-| Оценка размеров vision | Работает в воркере | `renders.meta.room_dimensions_estimate` |
+| Оценка размеров vision | Не выполняется с 2026-12-02; размеры — из полей комнаты, старая `meta.room_dimensions_estimate` читается паспортом | `renders.meta.room_dimensions_estimate` |
 | Очистка комнаты | Работает при `keep_furniture=false`; выключена по умолчанию, асинхронно при первом enqueue, shell переиспользуется | админка «Очистка» |
 | Правки (3 бесплатные) | Работает; цена видна до подтверждения | `POST /api/rooms/:id/iterate` |
 | Черновик генерации | Работает | закрыть/открыть вкладку, баннер «Продолжить/Начать заново» |
@@ -103,17 +106,18 @@
 4. **`/app` — 301**; старый редактор — только fallback `public/app.html`.
 5. **`estimate-room`** не вызывается фронтендом.
 6. **Style-ref/hero-референсы** выключены по умолчанию (`text`).
-7. **Правила промта `catalogOn`, `styling`** не доходят до генерации; `furnitureOff` исправлен. Кнопка «Найти товары» скрыта до оживления procurement.
+7. **Правила промта `promptconfig` (`catalogOn`, `styling` и др.)** base-генерацией не используются — base-промт собирается из констант в `src/fastprompt.js`. Кнопка «Найти товары» скрыта до оживления procurement.
 8. **Возвраты выключены** (`REFUNDS_ENABLED=false`); чеки автоматические через `src/receipts.js` при `RECEIPTS_WEBHOOK_URL`, без него — `pending` в `receipts`.
 9. **Эксплуатация:** диск прода 39% (был 91%), cron-бэкап БД+файлов работает, restore проверен 2026-11-21 (PASS); копии **вне VPS** и внешнего uptime-алерта нет — G4/G8 не закрыты (см. `docs/ops/CHECKLIST-G4-G8.md`).
 10. **Inpainting** люстр/розеток отсутствует.
 11. **Один провайдер** — OpenRouter.
 
-## Проверка (свежие прогоны, 2026-11-12)
+## Проверка (свежие прогоны, 2026-12-02)
 
-- `npm test` — 508 pass, 1 skip (включая регрессию 20/20).
-- `npm run test:integration` — 80/80.
-- `cd web && npm run lint` — 0 errors; `npm run build` — зелёный.
+- `npm test` — 494 pass, 1 skip.
+- `npm run test:regression` — OK, 20/20 промтов совпали с baseline.
+- `npm run test:integration` — 83/83.
+- `cd web && npm run lint` — 0 errors (8 прежних warnings); `npm run build` — зелёный.
 - `catalog-service` pytest — 72 passed (сервис не менялся, прогон 2026-11-11).
 - Прод-смоук 2026-11-12: `/api/health` → `ok:true`, `/` → 200, `/app` → 301, `/offer` → 200, `/api/referral/context` → `{invited:false}`, `/api/credits/refunds` без auth → 401 — PASS.
 - Ops 2026-11-21: `smoke.sh` — PASS; `restore-verify.sh --latest` с прод-бэкапа — PASS (49 таблиц, migrations=64); `daily-check` — WARN только «off-site копия не отмечена».
