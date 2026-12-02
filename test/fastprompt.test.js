@@ -22,7 +22,7 @@ test('uses style description when provided', () => {
 
 test('falls back to STYLES dictionary', () => {
   const prompt = buildFastPrompt({ style: 'Скандинавский' });
-  assert.match(prompt, /scandinavian interior/);
+  assert.ok(prompt.includes(STYLES['Скандинавский']));
 });
 
 test('room fast line present', () => {
