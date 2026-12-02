@@ -3,6 +3,7 @@ import type { ChangeEvent, FormEvent } from 'react'
 import { ArrowUpRight, Check, LoaderCircle, LogOut, Plus, Search, Upload, X } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { SearchLab } from '@/components/SearchLab'
+import { cn } from '@/lib/utils'
 import '../App.css'
 
 type Tab = 'users' | 'packs' | 'rooms' | 'styles' | 'rules' | 'prompts' | 'models' | 'cleanup' | 'render' | 'articles' | 'procurement' | 'search' | 'proxy' | 'catalog' | 'architect'
@@ -80,12 +81,12 @@ type ModelSettings = {
 }
 type StyleDetail = { style: Style; prompt_description: string; references: StyleRef[]; products: Product[] }
 type RoomType = {
-  name: string; prompt: string; categories: string[]; slots: Array<{ key: string; categories: string[] }>;
+  name: string; prompt: string; fast: string; categories: string[]; slots: Array<{ key: string; categories: string[] }>;
   keep: string; change: string; guidance: string; forbid: string;
   electrical: Array<{ title: string; text: string }>; styling: string; active: boolean; sort: number;
 }
 type RoomTypeDraft = {
-  name: string; prompt: string; categories: string; slots: string; keep: string; change: string;
+  name: string; prompt: string; fast: string; categories: string; slots: string; keep: string; change: string;
   guidance: string; forbid: string; electrical: string; styling: string; active: boolean; sort: string;
 }
 
@@ -98,6 +99,7 @@ const defaultRoomTypeNames = ['Гостиная (зал)', 'Спальня', 'Д
 const emptyRoomTypeDraft = (): RoomTypeDraft => ({
   name: 'Новая комната',
   prompt: 'room',
+  fast: 'Keep the room purpose exactly as in the source photo.',
   categories: 'floor, paint, light, outlets',
   slots: JSON.stringify([{ key: 'floor', categories: ['floor'] }, { key: 'wall', categories: ['paint'] }, { key: 'light', categories: ['light'] }, { key: 'outlets', categories: ['outlets'] }], null, 2),
   keep: 'the existing room purpose, architecture and camera angle.',
@@ -112,6 +114,7 @@ const emptyRoomTypeDraft = (): RoomTypeDraft => ({
 const roomTypeToDraft = (room: RoomType): RoomTypeDraft => ({
   name: room.name,
   prompt: room.prompt,
+  fast: room.fast || '',
   categories: room.categories.join(', '),
   slots: JSON.stringify(room.slots, null, 2),
   keep: room.keep,
@@ -133,6 +136,7 @@ const parseRoomTypeArray = <T,>(value: string, label: string): T[] => {
 const draftToRoomType = (draft: RoomTypeDraft): RoomType => ({
   name: draft.name.trim(),
   prompt: draft.prompt.trim(),
+  fast: draft.fast.trim(),
   categories: draft.categories.split(',').map(item => item.trim()).filter(Boolean),
   slots: parseRoomTypeArray<RoomType['slots'][number]>(draft.slots, 'Слоты'),
   keep: draft.keep.trim(),
@@ -168,6 +172,14 @@ const reasonNames: Record<string, string> = {
   procurement: 'подбор товаров', procurement_refund: 'возврат за подбор товаров',
   render: 'генерация', iterate: 'редактирование', iterate_refund: 'возврат кредита', refund: 'возврат',
   admin_adjust: 'корректировка', admin_test: 'корректировка', referral: 'реферальная программа',
+}
+
+function LegacyPromptNotice({ className }: { className?: string }) {
+  return (
+    <p role="note" className={cn('mt-4 break-words border border-primary/40 bg-primary/5 px-3 py-2 text-sm leading-6', className)}>
+      Правила не применяются к базовой генерации с 2026-12-02 (однопроходный промт, <code>src/fastprompt.js</code>). Настройки сохраняются для истории/совместимости.
+    </p>
+  )
 }
 
 function AdminImage({ src, kind, alt = '' }: { src?: string | null; kind: 'renders' | 'files'; alt?: string }) {
@@ -1110,7 +1122,7 @@ export default function Admin() {
             <div className="mt-8 grid gap-6 xl:grid-cols-[22rem_1fr]">
               <section>
                 <div className="flex items-center justify-between gap-2"><p className="eyebrow">Справочник комнат</p><button type="button" onClick={startNewRoomType} className="text-xs underline"><Plus className="mr-1 inline size-3" />новый</button></div>
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">Тип комнаты задаёт допустимые категории товаров, слоты подборки, правила сохранения/замены, электрику и стилизацию для промта. Выключенные типы не показываются пользователям, но старые комнаты продолжают работать.</p>
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">Тип комнаты задаёт допустимые категории товаров, слоты подборки, электрику и активную строку fast для промта. Поля keep/change/guidance/forbid/styling относятся к старому пайплайну. Выключенные типы не показываются пользователям, но старые комнаты продолжают работать.</p>
                 <div className="mt-3 space-y-2">
                   {roomTypes.map(room => (
                     <button key={room.name} type="button" onClick={() => selectRoomType(room)} className={`flex w-full items-center gap-3 border p-2 text-left transition-colors hover:bg-muted ${selectedRoomType === room.name ? 'bg-muted' : ''}`}>
@@ -1123,7 +1135,7 @@ export default function Admin() {
               </section>
               <section className="min-w-0">
                 <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div><p className="eyebrow">{selectedRoomType ? 'Редактирование типа' : 'Новый тип комнаты'}</p><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Изменения применяются к новым генерациям. Переименование не обновляет старые комнаты, style references и товары, поэтому для вывода из использования лучше снять «активен».</p></div>
+                  <div><p className="eyebrow">{selectedRoomType ? 'Редактирование типа' : 'Новый тип комнаты'}</p><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Активные поля применяются к новым генерациям; legacy-поля только хранятся. Переименование не обновляет старые комнаты, style references и товары, поэтому для вывода из использования лучше снять «активен».</p></div>
                   <button type="button" disabled={roomTypesBusy} onClick={() => void resetRoomTypes()} className="action-secondary">Сбросить всё</button>
                 </div>
                 {roomTypesNotice && <p className="mt-4 border border-primary/40 bg-primary/5 px-3 py-2 text-sm">{roomTypesNotice}</p>}
@@ -1131,16 +1143,21 @@ export default function Admin() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="block"><span className="eyebrow mb-2 block">Название</span><input value={roomTypeForm.name} onChange={e => setRoomTypeForm({ ...roomTypeForm, name: e.target.value })} placeholder="Например: Гостиная (зал)" className="kit-field min-h-11 w-full text-sm" /></label>
                     <label className="block"><span className="eyebrow mb-2 block">Prompt для модели (английский)</span><input value={roomTypeForm.prompt} onChange={e => setRoomTypeForm({ ...roomTypeForm, prompt: e.target.value })} placeholder="living room" className="h-10 w-full border bg-background px-3 font-mono text-sm outline-none focus:border-primary" /></label>
+                    <label className="block sm:col-span-2"><span className="eyebrow mb-2 block">Строка комнаты для промта (fast)</span><textarea value={roomTypeForm.fast} onChange={e => setRoomTypeForm({ ...roomTypeForm, fast: e.target.value })} rows={2} maxLength={8000} placeholder="Bedroom: the bed is the focal point; calm, cozy, hotel-like comfort." className="w-full border bg-background px-3 py-2 font-mono text-sm leading-6 outline-none focus:border-primary" /><span className="mt-2 block text-[11px] leading-5 text-muted-foreground">Активное поле: попадает в блок ROOM базового промта.</span></label>
                     <label className="block"><span className="eyebrow mb-2 block">Сортировка</span><input value={roomTypeForm.sort} onChange={e => setRoomTypeForm({ ...roomTypeForm, sort: e.target.value })} inputMode="numeric" className="kit-field min-h-11 w-full text-sm" /></label>
                     <label className="flex min-h-11 items-center gap-2 border px-3 text-sm"><input type="checkbox" checked={roomTypeForm.active} onChange={e => setRoomTypeForm({ ...roomTypeForm, active: e.target.checked })} className="size-5 accent-primary" />активен для пользователей</label>
                     <label className="block sm:col-span-2"><span className="eyebrow mb-2 block">Категории товаров</span><input value={roomTypeForm.categories} onChange={e => setRoomTypeForm({ ...roomTypeForm, categories: e.target.value })} placeholder="floor, paint, light, outlets" className="h-10 w-full border bg-background px-3 font-mono text-sm outline-none focus:border-primary" /><span className="mt-2 block text-[11px] leading-5 text-muted-foreground">Через запятую. Доступны: {productCategories.join(', ')}.</span></label>
                   </div>
-                  <div className="mt-4 grid gap-3 lg:grid-cols-2">
-                    <label className="block"><span className="eyebrow mb-2 block">Keep — что сохранить</span><textarea value={roomTypeForm.keep} onChange={e => setRoomTypeForm({ ...roomTypeForm, keep: e.target.value })} rows={3} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
-                    <label className="block"><span className="eyebrow mb-2 block">Change — что можно менять</span><textarea value={roomTypeForm.change} onChange={e => setRoomTypeForm({ ...roomTypeForm, change: e.target.value })} rows={3} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
-                    <label className="block"><span className="eyebrow mb-2 block">Guidance — что уместно</span><textarea value={roomTypeForm.guidance} onChange={e => setRoomTypeForm({ ...roomTypeForm, guidance: e.target.value })} rows={2} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
-                    <label className="block"><span className="eyebrow mb-2 block">Forbid — что запрещено</span><textarea value={roomTypeForm.forbid} onChange={e => setRoomTypeForm({ ...roomTypeForm, forbid: e.target.value })} rows={2} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
-                    <label className="block lg:col-span-2"><span className="eyebrow mb-2 block">Styling — Pinterest-стайлинг</span><textarea value={roomTypeForm.styling} onChange={e => setRoomTypeForm({ ...roomTypeForm, styling: e.target.value })} rows={4} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
+                  <div className="mt-4 border p-4">
+                    <p className="eyebrow">Legacy-правила старого промта</p>
+                    <LegacyPromptNotice />
+                    <fieldset disabled className="mt-4 grid gap-3 lg:grid-cols-2 disabled:opacity-60">
+                      <label className="block"><span className="eyebrow mb-2 block">Keep — что сохранить</span><textarea value={roomTypeForm.keep} onChange={e => setRoomTypeForm({ ...roomTypeForm, keep: e.target.value })} rows={3} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
+                      <label className="block"><span className="eyebrow mb-2 block">Change — что можно менять</span><textarea value={roomTypeForm.change} onChange={e => setRoomTypeForm({ ...roomTypeForm, change: e.target.value })} rows={3} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
+                      <label className="block"><span className="eyebrow mb-2 block">Guidance — что уместно</span><textarea value={roomTypeForm.guidance} onChange={e => setRoomTypeForm({ ...roomTypeForm, guidance: e.target.value })} rows={2} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
+                      <label className="block"><span className="eyebrow mb-2 block">Forbid — что запрещено</span><textarea value={roomTypeForm.forbid} onChange={e => setRoomTypeForm({ ...roomTypeForm, forbid: e.target.value })} rows={2} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
+                      <label className="block lg:col-span-2"><span className="eyebrow mb-2 block">Styling — Pinterest-стайлинг</span><textarea value={roomTypeForm.styling} onChange={e => setRoomTypeForm({ ...roomTypeForm, styling: e.target.value })} rows={4} className="w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" /></label>
+                    </fieldset>
                   </div>
                   <div className="mt-4 grid gap-3 lg:grid-cols-2">
                     <label className="block"><span className="eyebrow mb-2 block">Слоты подборки (JSON)</span><textarea value={roomTypeForm.slots} onChange={e => setRoomTypeForm({ ...roomTypeForm, slots: e.target.value })} rows={9} className="w-full border bg-background px-3 py-2 font-mono text-xs leading-5 outline-none focus:border-primary" /><span className="mt-2 block text-[11px] leading-5 text-muted-foreground">Массив объектов <code>{'{ key, categories }'}</code>. Категории слота должны входить в категории комнаты.</span></label>
@@ -1263,9 +1280,10 @@ export default function Admin() {
           {tab === 'rules' && (
             <div className="mt-8 max-w-5xl">
               <div className="flex flex-wrap items-end justify-between gap-3">
-                <div><p className="eyebrow">Правила базового промта</p><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Редактируются без деплоя и применяются к новым генерациям. Стили, комнаты, товары и модели остаются отдельно. Сброс возвращает текущие заводские правила.</p></div>
-                <div className="flex gap-2"><button type="button" disabled={promptRulesBusy} onClick={() => void resetPromptRules()} className="action-secondary">Сбросить</button><button type="button" disabled={promptRulesBusy} onClick={() => void savePromptRules()} className="action-primary">{promptRulesBusy ? 'Сохраняем…' : 'Сохранить'}</button></div>
+                <div><p className="eyebrow">Правила базового промта (legacy)</p><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Сохранённые настройки старого многостадийного пайплайна доступны только для просмотра. Актуальный базовый промт находится в src/fastprompt.js.</p></div>
+                <div className="flex gap-2"><button type="button" disabled onClick={() => void resetPromptRules()} className="action-secondary" title="Legacy-настройки доступны только для просмотра">Сбросить</button><button type="button" disabled onClick={() => void savePromptRules()} className="action-primary" title="Legacy-настройки доступны только для просмотра">{promptRulesBusy ? 'Сохраняем…' : 'Сохранить'}</button></div>
               </div>
+              <LegacyPromptNotice />
               {promptRulesNotice && <p className="mt-4 border border-primary/40 bg-primary/5 px-3 py-2 text-sm">{promptRulesNotice}</p>}
               {promptConfig ? (
                 <div className="mt-6 space-y-5">
@@ -1282,7 +1300,7 @@ export default function Admin() {
                   ] as const).map(([key, label, help]) => (
                     <label key={key} className="block">
                       <span className="flex flex-wrap items-baseline justify-between gap-2"><span className="eyebrow">{label}</span><span className="text-[11px] text-muted-foreground">{help}</span></span>
-                      <textarea value={promptConfig[key] || ''} onChange={e => setPromptConfig({ ...promptConfig, [key]: e.target.value })} rows={5} maxLength={8000} className="mt-2 w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" />
+                      <textarea disabled value={promptConfig[key] || ''} onChange={e => setPromptConfig({ ...promptConfig, [key]: e.target.value })} rows={5} maxLength={8000} className="mt-2 w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60" />
                     </label>
                   ))}
                   <details className="border p-4">
@@ -1298,12 +1316,12 @@ export default function Admin() {
                       ] as const).map(([key, label, help]) => (
                         <label key={key} className="block">
                           <span className="flex flex-wrap items-baseline justify-between gap-2"><span className="eyebrow">{label}</span><span className="text-[11px] text-muted-foreground">{help}</span></span>
-                          <textarea value={promptConfig[key] || ''} onChange={e => setPromptConfig({ ...promptConfig, [key]: e.target.value })} rows={4} maxLength={8000} className="mt-2 w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary" />
+                          <textarea disabled value={promptConfig[key] || ''} onChange={e => setPromptConfig({ ...promptConfig, [key]: e.target.value })} rows={4} maxLength={8000} className="mt-2 w-full border bg-background px-3 py-2 text-sm leading-6 outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60" />
                         </label>
                       ))}
                     </div>
                   </details>
-                  <p className="text-xs text-muted-foreground">После сохранения новые генерации используют эти правила. Уже готовые рендеры не меняются.</p>
+                  <p className="text-xs text-muted-foreground">Редактирование и сохранение отключены: базовая генерация эти правила не читает. Значения оставлены для истории и совместимости.</p>
                 </div>
               ) : <p className="mt-6 text-sm text-muted-foreground">Загружаем правила…</p>}
             </div>
@@ -1397,7 +1415,7 @@ export default function Admin() {
                 <div className="mt-4 grid gap-6 xl:grid-cols-[1fr_24rem]">
                   <section className="overflow-x-auto border">
                     <table className="w-full text-left text-sm">
-                      <thead><tr className="border-b"><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">Метка</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">model_id</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">Кредиты</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">Арт-директор</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">Активна</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">sort</th><th /></tr></thead>
+                      <thead><tr className="border-b"><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">Метка</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">model_id</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">Кредиты</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">Арт-директор (legacy)</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">Активна</th><th className="p-3 text-xs uppercase tracking-wider text-muted-foreground">sort</th><th /></tr></thead>
                       <tbody>{renderModels.map(m => <tr key={m.id} className="border-b last:border-b-0"><td className="p-3 font-medium">{m.label}</td><td className="p-3 font-mono text-xs">{m.model_id}</td><td className="p-3">{m.credits}</td><td className="p-3">{m.art_direction_enabled ? <Check className="size-4 text-primary-text" /> : '—'}</td><td className="p-3">{m.active ? <Check className="size-4 text-primary-text" /> : '—'}</td><td className="p-3">{m.sort}</td><td className="p-3 text-right"><button type="button" onClick={() => editRenderModel(m)} className="mr-2 text-xs underline">изм.</button><button type="button" onClick={() => toggleRenderModel(m.id)} className="text-xs underline">{m.active ? 'выкл.' : 'вкл.'}</button></td></tr>)}</tbody>
                     </table>
                     {!renderModels.length && <p className="p-3 text-sm text-muted-foreground">Моделей нет.</p>}
@@ -1428,7 +1446,10 @@ export default function Admin() {
                           </div>
                         )
                       })()}
-                      <label className="flex min-h-11 items-center gap-2 border px-3 text-sm"><input type="checkbox" checked={renderModelForm.art_direction_enabled} onChange={e => setRenderModelForm({ ...renderModelForm, art_direction_enabled: e.target.checked })} className="size-5 accent-primary" />арт-директор включён</label>
+                      <div className="border p-3">
+                        <LegacyPromptNotice className="mt-0" />
+                        <label className="mt-3 flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" disabled checked={renderModelForm.art_direction_enabled} onChange={e => setRenderModelForm({ ...renderModelForm, art_direction_enabled: e.target.checked })} className="size-5 accent-primary disabled:cursor-not-allowed disabled:opacity-60" />арт-директор включён (legacy)</label>
+                      </div>
                       <label className="flex min-h-11 items-center gap-2 border px-3 text-sm"><input type="checkbox" checked={renderModelForm.active} onChange={e => setRenderModelForm({ ...renderModelForm, active: e.target.checked })} className="size-5 accent-primary" />активна в генераторе</label>
                     </div>
                     <button type="submit" className="action-primary mt-4 w-full">{editRenderModelId ? 'Сохранить' : 'Создать модель'}</button>

@@ -47,6 +47,24 @@ test('passport works without breakdown objects', () => {
   assert.equal(passport.keep[0], 'дерево');
 });
 
+test('passport uses user dimensions when no estimate is stored', () => {
+  const passport = buildPassport({
+    render: {
+      id: 'r3',
+      analysis: {},
+      meta: { dimensions: { width: 3.4, length: 4.2, height: 2.7 } },
+    },
+    room,
+  });
+
+  assert.deepEqual(passport.dimensions, {
+    width: 3.4,
+    length: 4.2,
+    height: 2.7,
+    note: 'указаны пользователем, требуют проверки на объекте',
+  });
+});
+
 test('passport PDF is generated and is a real PDF', async () => {
   const passport = buildPassport({ render, room });
   const pdf = await renderPassportPdf(passport);

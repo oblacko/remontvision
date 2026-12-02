@@ -61,9 +61,9 @@ flowchart LR
 
 Базовый промт собирает `buildFastPrompt` (`src/fastprompt.js`), ~1,7К символов:
 
-- карта изображений: исходник + необязательный art ref; product refs нет;
-- блоки `TASK`, `ARCHITECTURE LOCK`, `STYLE`, `ROOM`, `FURNITURE`, `FINISHED INTERIOR`, `DIMENSIONS` (при наличии размеров), `OUTPUT`;
-- правила — константы в коде; у типов комнат — поле `fast` в `src/roomtypes.js`; описание стиля — `styles.prompt_description` или словарь `STYLES`.
+- карта изображений: исходник + необязательный art ref; product refs нет; при наличии art ref его роль добавляется блоком `IMAGE 2 — STYLE REFERENCE`;
+- блоки `TASK`, `ARCHITECTURE LOCK`, `STYLE`, `ROOM`, `FURNITURE`, `FINISHED INTERIOR`, `OUTPUT`; условно — `CONCEPT` после STYLE и `DIMENSIONS` перед OUTPUT;
+- правила — константы в коде; у типов комнат — поле `fast` в `src/roomtypes.js`; описание стиля — `styles.prompt_description` или словарь `STYLES`; описание концепции — `conceptById` из `src/designdata.js`.
 
 Правила админки (`app_settings.prompt.rules.v1`, `src/promptconfig.js`) base-генерацией не используются. Edit/move-промты — `buildEditPrompt`/`buildMoveRemovalPrompt` в `src/openrouter.js`. Регрессия промтов — `npm run test:regression`.
 
@@ -124,7 +124,7 @@ flowchart LR
 
 ## Вариативность (variability axes, вне пайплайна)
 
-С 2026-12-02 базовая генерация variability не использует: `src/variety.js`/`src/variability.js` остаются в репо, но воркером не вызываются. Повторные рендеры отличаются только за счёт самой модели.
+С 2026-12-02 базовая генерация variability не использует: `src/variety.js`/`src/variability.js` остаются в репо, но воркером не вызываются. Повторные рендеры с одинаковыми стилем и концепцией отличаются только за счёт самой модели; разные концепции дают разные блоки CONCEPT.
 
 ## Architecture QA
 

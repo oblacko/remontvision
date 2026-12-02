@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { q } from './db.js';
 import { MOCK_MODE, buildEditPrompt, buildMoveRemovalPrompt, generateRender, generateCleanupRender, assessProductEdit, parseRender, assessArchitecture, snapAspect, log } from './openrouter.js';
 import { buildFastPrompt } from './fastprompt.js';
+import { conceptById } from './designdata.js';
 import { imageSize, detectImageExt } from './imagesize.js';
 import { fitAspect } from './media.js';
 import { referenceImagesDetailed } from './curate.js';
@@ -142,7 +143,7 @@ export async function processRender(renderId, claimedBy = null) {
   if (!render || render.status !== 'processing') return;
   const room = await q.getRoom(render.room_id);
   // Мульти-стиль: у рендера может быть свой стиль/концепт; у старых рендеров — из комнаты.
-  const { style: styleName } = resolveRenderStyleConcept(render, room);
+  const { style: styleName, concept: conceptId } = resolveRenderStyleConcept(render, room);
   const iteration = isIterationRender(render);
   const roomType = room.room_type || 'Другое';
   const priceTier = normalizeTier(room.price_tier || 'comfort');
@@ -341,6 +342,10 @@ export async function processRender(renderId, claimedBy = null) {
         styleDescription: styleInfo?.prompt_description || '',
         roomType,
         keepFurniture,
+        concept: conceptById(conceptId)?.description || '',
+        styleRef: styleRefUrls.length > 0 && imageMap[1]?.role
+          ? `IMAGE 2 — STYLE REFERENCE\n${imageMap[1].role}`
+          : '',
         dimensions: roomDimensions,
       });
 

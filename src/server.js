@@ -2274,7 +2274,7 @@ app.post('/api/renders/:id/breakdown', h(async (req, res) => {
     style: room.style,
     priceTier: room.price_tier || 'comfort',
     budget: room.budget,
-    dimensions: render.meta?.room_dimensions_estimate || null,
+    dimensions: render.meta?.room_dimensions_estimate || render.meta?.dimensions || null,
     repairScope: render.meta?.repair_scope || null,
     designDirection: render.meta?.design_direction || null,
     layoutPlan: render.meta?.layout_plan || null,

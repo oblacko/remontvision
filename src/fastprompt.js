@@ -33,6 +33,8 @@ export const STYLES = {
  * @param {string} [options.styleDescription='']
  * @param {string} [options.roomType='Другое']
  * @param {boolean} [options.keepFurniture=true]
+ * @param {string} [options.concept='']
+ * @param {string} [options.styleRef='']
  * @param {{width?:number,length?:number,height?:number,orientation?:string,bedLength?:number}|null} [options.dimensions=null]
  * @returns {string}
  */
@@ -41,6 +43,8 @@ export function buildFastPrompt({
   styleDescription = '',
   roomType = 'Другое',
   keepFurniture = true,
+  concept = '',
+  styleRef = '',
   dimensions = null,
 } = {}) {
   const room = roomTypeByName(roomType);
@@ -52,6 +56,8 @@ export function buildFastPrompt({
   const architectureLock = 'ARCHITECTURE LOCK\nThis is the same physical room from the same camera position. Preserve exactly: camera position, framing and perspective; room volume, ceiling height and wall planes; every window and door (count, size, position); built-ins (wardrobes, niches, kitchen cabinets, shelving); the position of outlets, switches, radiators and plumbing. If radiators are visible, conceal them behind a ventilated grille matching the walls. If a design idea conflicts with the architecture, change the finish or decor instead.';
 
   const styleBlock = `STYLE\n${styleLine}`;
+  const conceptBlock = concept ? `CONCEPT\nInterpret the style through this design concept: ${concept}` : '';
+  const styleRefBlock = styleRef || '';
 
   const roomBlock = `ROOM\n${room?.fast || 'Keep the room purpose exactly as in the source photo.'}`;
 
@@ -76,7 +82,9 @@ export function buildFastPrompt({
   const blocks = [
     task,
     architectureLock,
+    styleRefBlock,
     styleBlock,
+    conceptBlock,
     roomBlock,
     furnitureBlock,
     finishedInterior,

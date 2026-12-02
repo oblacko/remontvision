@@ -344,6 +344,9 @@ function normalizeRoomType(input, index) {
   if (!name) throw new Error('У типа комнаты должно быть название');
   const prompt = cleanText(input.prompt, `«${name}»: prompt`, 300);
   if (!prompt) throw new Error(`«${name}»: нужен английский prompt для модели`);
+  // В старых roomtypes.config.v1 поля fast ещё нет: восстанавливаем его по имени комнаты.
+  const defaultFast = DEFAULT_ROOM_TYPES.find(type => type.name.toLowerCase() === name.toLowerCase())?.fast || '';
+  const fast = input.fast == null ? defaultFast : cleanText(input.fast, `«${name}»: fast`);
   const categories = stringList(input.categories, `«${name}»: categories`);
   for (const category of categories) {
     if (!ROOM_CATEGORIES.has(category)) throw new Error(`«${name}»: неизвестная категория ${category}`);
@@ -372,7 +375,7 @@ function normalizeRoomType(input, index) {
   return {
     name,
     prompt,
-    fast: cleanText(input.fast, `«${name}»: fast`),
+    fast,
     categories,
     slots: normalizedSlots,
     keep: cleanText(input.keep, `«${name}»: keep`),

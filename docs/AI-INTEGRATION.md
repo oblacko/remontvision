@@ -22,7 +22,7 @@ export const MOCK_MODE;
 export function log(obj);
 export async function assertConfig();
 export async function listImageModels();
-export function buildFastPrompt({ style, styleDescription, roomType, keepFurniture, dimensions }); // src/fastprompt.js
+export function buildFastPrompt({ style, styleDescription, roomType, keepFurniture, concept, styleRef, dimensions }); // src/fastprompt.js
 export function buildEditPrompt({ roomType, target, instruction, hasRef, refLabel, refDimensions });
 export async function generateRender({ prompt, sourceImageB64, referenceImagesB64, aspectRatio, resolution, model });
 export async function generateCleanupRender({ prompt, sourceImageB64, aspectRatio, model, resolution, aspect });

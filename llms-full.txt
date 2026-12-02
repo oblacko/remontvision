@@ -1,6 +1,6 @@
 # Remontvision — full LLM context
 
-Generated: 2026-12-02T17:10:24.476Z
+Generated: 2026-12-02T17:49:40.700Z
 
 This file concatenates the project documentation for LLM ingestion.
 The canonical source is the repository; if this file is stale, read the linked files.
@@ -217,7 +217,7 @@ app/
 1. **Каталог демонстрационный.** 100 активных товаров, 0 URL; реальных заказов нет. Не утверждайте в UI/доках, что товар можно купить.
 2. **Не хардкодьте модели.** Render/vision/edit/cleanup/direction — в `app_settings` и `.env`, меняются через админку. Перед выводами проверяйте фактическую конфигурацию (`GET /api/health`, `/api/admin/settings/models`).
 3. **FLUX.2 Pro не принимает `resolution`.** Отправка даёт 400. `supportsResolution()` в `src/modelcaps.js` — Seedream и FLUX 3 Image/Klein. У FLUX возможна content moderation на спальнях.
-4. **Base-промт — однопроходный.** Базовый рендер собирает `src/fastprompt.js` (~1,7К символов: TASK / ARCHITECTURE LOCK / STYLE / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT); правила — константы в коде, у типов комнат — поле `fast` в `src/roomtypes.js`. Правки (edit/move) — `buildEditPrompt`/`buildMoveRemovalPrompt` в `src/openrouter.js`. Старые правила `src/promptconfig.js` + `app_settings.prompt.rules.v1` base-путём не используются (бывший `buildPrompt` удалён). Не «чините» вслепую — см. docs/redesign.
+4. **Base-промт — однопроходный.** Базовый рендер собирает `src/fastprompt.js` (~1,7К символов: TASK / ARCHITECTURE LOCK / (IMAGE 2 — STYLE REFERENCE) / STYLE / (CONCEPT) / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT); правила — константы в коде, у типов комнат — поле `fast` в `src/roomtypes.js`. Правки (edit/move) — `buildEditPrompt`/`buildMoveRemovalPrompt` в `src/openrouter.js`. Старые правила `src/promptconfig.js` + `app_settings.prompt.rules.v1` base-путём не используются (бывший `buildPrompt` удалён). Не «чините» вслепую — см. docs/redesign.
 5. **Design-first.** Базовый кадр получает исходник + один art ref и текстовые материалы, без product refs. Следствие: `render_items` у новых базовых рендеров **пуст**. Товарная правка использует один product ref и обязательный vision QA; при отказе версия отклоняется, кредит возвращается.
 6. **Очередь.** Claim — `FOR UPDATE SKIP LOCKED` + lease + `claimed_by`; завершение/heartbeat проверяют владельца. Не добавляйте второй claim-механизм и не делайте blanket-requeue. `WORKER_CONCURRENCY` (env, 1–500, по умолчанию 100) — параллелизм; image-вызовы ограничиваются общим семафором (`src/imageslot.js`, лимиты `IMAGE_CONCURRENCY*`), а не advisory-lock.
 7. **Direction и арт-директор вне пайплайна.** Базовый рендер — один image-вызов, без vision-стадий: `src/artdirector.js`, `src/roomanalysis.js`, `src/variety.js`/`variability.js`, `src/layoutagent.js`, `src/openings.js`, `src/bboxprompt.js` в генерации не вызываются (арт-директор остался только для `/api/estimate-room`). Не подключайте их обратно без явной задачи.
@@ -658,9 +658,9 @@ flowchart LR
 
 Базовый промт собирает `buildFastPrompt` (`src/fastprompt.js`), ~1,7К символов:
 
-- карта изображений: исходник + необязательный art ref; product refs нет;
-- блоки `TASK`, `ARCHITECTURE LOCK`, `STYLE`, `ROOM`, `FURNITURE`, `FINISHED INTERIOR`, `DIMENSIONS` (при наличии размеров), `OUTPUT`;
-- правила — константы в коде; у типов комнат — поле `fast` в `src/roomtypes.js`; описание стиля — `styles.prompt_description` или словарь `STYLES`.
+- карта изображений: исходник + необязательный art ref; product refs нет; при наличии art ref его роль добавляется блоком `IMAGE 2 — STYLE REFERENCE`;
+- блоки `TASK`, `ARCHITECTURE LOCK`, `STYLE`, `ROOM`, `FURNITURE`, `FINISHED INTERIOR`, `OUTPUT`; условно — `CONCEPT` после STYLE и `DIMENSIONS` перед OUTPUT;
+- правила — константы в коде; у типов комнат — поле `fast` в `src/roomtypes.js`; описание стиля — `styles.prompt_description` или словарь `STYLES`; описание концепции — `conceptById` из `src/designdata.js`.
 
 Правила админки (`app_settings.prompt.rules.v1`, `src/promptconfig.js`) base-генерацией не используются. Edit/move-промты — `buildEditPrompt`/`buildMoveRemovalPrompt` в `src/openrouter.js`. Регрессия промтов — `npm run test:regression`.
 
@@ -721,7 +721,7 @@ flowchart LR
 
 ## Вариативность (variability axes, вне пайплайна)
 
-С 2026-12-02 базовая генерация variability не использует: `src/variety.js`/`src/variability.js` остаются в репо, но воркером не вызываются. Повторные рендеры отличаются только за счёт самой модели.
+С 2026-12-02 базовая генерация variability не использует: `src/variety.js`/`src/variability.js` остаются в репо, но воркером не вызываются. Повторные рендеры с одинаковыми стилем и концепцией отличаются только за счёт самой модели; разные концепции дают разные блоки CONCEPT.
 
 ## Architecture QA
 
@@ -2531,7 +2531,7 @@ export const MOCK_MODE;
 export function log(obj);
 export async function assertConfig();
 export async function listImageModels();
-export function buildFastPrompt({ style, styleDescription, roomType, keepFurniture, dimensions }); // src/fastprompt.js
+export function buildFastPrompt({ style, styleDescription, roomType, keepFurniture, concept, styleRef, dimensions }); // src/fastprompt.js
 export function buildEditPrompt({ roomType, target, instruction, hasRef, refLabel, refDimensions });
 export async function generateRender({ prompt, sourceImageB64, referenceImagesB64, aspectRatio, resolution, model });
 export async function generateCleanupRender({ prompt, sourceImageB64, aspectRatio, model, resolution, aspect });
@@ -2613,11 +2613,12 @@ export const MAX_REFERENCES; // 4
 
 Базовый рендер переведён с многостадийного пайплайна на один проход. Ветка `fast-generation`, в прод не задеплоено.
 
-- **Новый модуль `src/fastprompt.js`:** `buildFastPrompt({ style, styleDescription, roomType, keepFurniture, dimensions })` собирает промт ~1,7К символов из блоков TASK / ARCHITECTURE LOCK / STYLE / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT. Правила — константы в коде; у типов комнат в `src/roomtypes.js` появилось поле `fast` (англ. однострочник).
+- **Новый модуль `src/fastprompt.js`:** `buildFastPrompt({ style, styleDescription, roomType, keepFurniture, concept, styleRef, dimensions })` собирает промт ~1,7К символов из блоков TASK / ARCHITECTURE LOCK / (IMAGE 2 — STYLE REFERENCE) / STYLE / (CONCEPT) / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT. Правила — константы в коде; у типов комнат в `src/roomtypes.js` появилось поле `fast` (англ. однострочник).
 - **Base-рендер = один image-вызов** (`src/jobs.js`). Удалены вызовы repair scope, арт-директора, layout-плана, openings/bbox, кэша `room_analysis` и variability из base-пути. Модули `artdirector`/`layoutagent`/`openings`/`variety`/`roomanalysis`/`bboxprompt`/`promptconfig` остаются в репо, но генерацией не вызываются (арт-директор — только `/api/estimate-room`).
 - **Edit-ветка не изменена:** `buildEditPrompt`/`buildMoveRemovalPrompt`, product QA — как было.
 - **Удалено:** `buildPrompt`, `src/scaleplan.js`, 7 экспериментальных скриптов. `scripts/regression-prompts.mjs` строит 20 кейсов через `buildFastPrompt`; baseline перегенерирован (промты 1651–1749 символов).
 - **Метрики:** промт ~15,7К → ~1,7К символов; внешних вызовов на базовый рендер 5 → 1; ожидание результата p50 84 с → ~30–60 с ожидаемо (canary-замер отдельно).
+- **Финальное ревью:** выбранная концепция теперь попадает в CONCEPT, art ref получает текстовую роль IMAGE 2; генератор стайл-референсов больше не отправляет product refs. В админке legacy-правила и арт-директор помечены и заблокированы, активное поле `fast` редактируется; legacy-конфиги комнат получают backfill `fast` из defaults. Breakdown и паспорт читают пользовательские `meta.dimensions` как fallback после `room_dimensions_estimate`.
 
 ## 2026-11-22 — SSR-страницы стилей отдают сгенерированные обложки (фикс разводки)
 
