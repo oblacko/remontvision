@@ -1,6 +1,6 @@
 # Remontvision — full LLM context
 
-Generated: 2026-12-02T16:59:06.529Z
+Generated: 2026-12-02T17:10:24.476Z
 
 This file concatenates the project documentation for LLM ingestion.
 The canonical source is the repository; if this file is stale, read the linked files.
@@ -27,7 +27,7 @@ AI-сервис редизайна интерьера по фото: визуа�
 | Vision-разбор | Работает: Gemini 3.1 Pro (код-дефолт), модель из админки |
 | Стили и комнаты | 10 стилей × 10 концепций, 12 типов комнат; редактируются в админке |
 | Очередь | Lease + `claimed_by` + `FOR UPDATE SKIP LOCKED`; `WORKER_CONCURRENCY`; семафор image-вызовов (система/провайдер/пользователь) |
-| Direction | Один vision-вызов арт-директора: факты + замысел; без концепции — `facts_only`; повторные рендеры комнаты — из `room_analysis` |
+| Direction | Вне пайплайна с 2026-12-02: base-рендер — один image-вызов, без vision-стадий и `room_analysis` |
 | Правки | Точечные; первые 3 бесплатны, 4-я и далее — 1 кредит; товарный QA; цена видна до подтверждения |
 | Черновик | Параметры и сжатое фото переживают закрытие вкладки (localStorage + IndexedDB) |
 | Возврат кредита | Тост по свежему `credit_txn` с причиной отмены/ошибки |
@@ -63,9 +63,9 @@ AI-сервис редизайна интерьера по фото: визуа�
 - **Смета для новых рендеров пустая:** `render_items` заполняется только у старых рендеров и правок; «Оценка материалов» у нового дизайна = 0.
 - **Старый procurement (Yandex) недостижим из API** — код и таблицы ещё лежат в репозитории, будут удалены отдельным срезом.
 - **`/app` — 301 на `/`**; старый редактор остался только как fallback-файл `public/app.html`.
-- **`POST /api/estimate-room`** существует, но фронтенд его не вызывает; размеры приходят из vision-прохода.
+- **`POST /api/estimate-room`** существует, но фронтенд его не вызывает; размеры комнаты задаются полями комнаты.
 - **Style-ref и hero-референсы** выключены по умолчанию (режим `text`); включаются в админке.
-- **Часть правил админки «Промт» не доходит до генерации** (`catalogOn`, `styling`); `furnitureOff` исправлен. Кнопка «Найти товары» скрыта до оживления procurement, эндпоинт MCP работает.
+- **Правила админки «Промт» (`catalogOn`, `styling` и др.) base-генерацией не применяются** — base-промт собирается из констант `src/fastprompt.js`. Кнопка «Найти товары» скрыта до оживления procurement, эндпоинт MCP работает.
 - **Возвраты выключены** (`REFUNDS_ENABLED=false` по умолчанию); чеки — автоматически через `src/receipts.js` при заданном `RECEIPTS_WEBHOOK_URL`, иначе остаются `pending` в таблице `receipts`. По последней проверке 2026-11-11 в проде **диск 91%** и **бэкап старше 26 ч без `db_dump`** (требует перепроверки, см. OPERATIONS.md).
 - **Inpainting люстр/розеток** отсутствует; позиции могут плавать.
 - **Один основной провайдер** — OpenRouter.
@@ -127,13 +127,14 @@ app/
   src/
     server.js          HTTP API, auth, admin, share, статика
     jobs.js            воркер: claim/lease, processRender, stages
-    openrouter.js      image/vision-провайдер, промт, image-слот
+    openrouter.js      image/vision-провайдер, edit/move-промты, image-слот
+    fastprompt.js      buildFastPrompt — base-промт (правила — константы)
     db.js              pg pool, миграции, SQL-запросы
-    artdirector.js     vision-арт-директор: факты + замысел одним вызовом
-    roomanalysis.js    ключ/политика кэша анализа комнаты
-    variability.js     акцент из палитры стиля + новизна комнаты
-    layoutagent.js     планировщик расстановки
-    generationcache.js кэш AI-шагов с TTL (layout)
+    artdirector.js     vision-арт-директор (вне пайплайна; только /api/estimate-room)
+    roomanalysis.js    ключ/политика кэша анализа комнаты (вне пайплайна)
+    variability.js     акцент из палитры стиля + новизна комнаты (вне пайплайна)
+    layoutagent.js     планировщик расстановки (вне пайплайна)
+    generationcache.js кэш AI-шагов с TTL (вне пайплайна)
     imageslot.js       семафор image-вызовов (система/провайдер/пользователь)
     workerknobs.js     WORKER_CONCURRENCY
     payments.js        кредиты, Robokassa/ЮKassa, refund
@@ -395,11 +396,11 @@ AI-редизайн интерьера по фото: генерация (FLUX 3
 - Мульти-стиль: `items: [{style, concept}]` (1–10), каждый — отдельный рендер и кредит.
 - Кредиты: 10/20/60 (399/599/1499 ₽); первые 3 правки бесплатны, 4-я+ — 1 кредит.
 - Очистка выключена по умолчанию; style-ref/hero-референсы — режим `text` по умолчанию.
-- Direction кэшируется в `room_analysis` (артефакт art); отдельного direction-кэша нет.
+- Direction и кэш `room_analysis` с 2026-12-02 вне пайплайна: base-рендер — один image-вызов.
 - Очередь: lease 5 мин, heartbeat 30 с, reaper queued 24 ч / processing 60 мин, `WORKER_CONCURRENCY` 1–500 (default 100).
 - Image-вызовы идут параллельно в пределах семафора (система/провайдер/пользователь, `IMAGE_CONCURRENCY*` 100/12).
 - Каталог демо: 100 товаров, 0 URL; заказов нет. Legacy Yandex procurement не подключён; текущий подбор — MCP/catalog-service (бесплатно).
-- Известный баг: `furnitureOff`, `catalogOn`, `styling` не доходят до промта.
+- Правила админки «Промт» (`catalogOn`, `styling` и др.) base-генерацией не применяются — промт из констант `src/fastprompt.js`.
 - Тесты: unit + integration (75) + catalog pytest (72); CI-гейт перед деплоем.
 - Миграции: `001–053`, файла `048` нет.
 
@@ -408,9 +409,9 @@ AI-редизайн интерьера по фото: генерация (FLUX 3
 ```text
 src/server.js          HTTP API, auth, admin, share
 src/jobs.js            воркер, claim/lease, processRender
-src/openrouter.js      image/vision, buildPrompt, image-слот
+src/fastprompt.js      buildFastPrompt — base-промт
+src/openrouter.js      image/vision, edit/move-промты, image-слот
 src/db.js              pg pool, migrations, SQL
-src/designeragent.js   direction + кэш вариантов
 src/generationcache.js кэш AI-шагов (TTL)
 src/imageslot.js       семафор image-вызовов (система/провайдер/пользователь)
 src/workerknobs.js     WORKER_CONCURRENCY
@@ -487,10 +488,10 @@ flowchart LR
 | Worker | claim/lease, `processRender`, стадии, refund | `src/jobs.js` |
 | Очередь | `renders` + lease/`claimed_by`, `WORKER_CONCURRENCY` | `src/db.js`, `src/jobs.js` |
 | Image-слот | семафор image-вызовов: система/провайдер/пользователь | `src/imageslot.js` |
-| Direction | один vision-вызов арт-директора + `room_analysis` | `src/artdirector.js`, `src/roomanalysis.js`, `src/variability.js` |
+| Direction | вне пайплайна с 2026-12-02 (base-рендер — один image-вызов) | `src/artdirector.js`, `src/roomanalysis.js`, `src/variability.js` |
 | Postgres | пользователи, комнаты, рендеры, товары, стили, кредиты, платежи | `src/db.js`, `migrations/` |
 | Storage | фото, рендеры, картинки товаров/референсов | `src/storage.js` |
-| OpenRouter | image + vision (direction — часть vision-вызова арт-директора) | `src/openrouter.js`, `src/openrouteragent.js` |
+| OpenRouter | image + vision | `src/openrouter.js`, `src/openrouteragent.js` |
 | Resend/SMTP | OTP и письма | `src/auth.js`, `src/mailer.js` |
 | Платежи | Robokassa/ЮKassa, вебхуки, возвраты | `src/payments.js`, `src/robokassa.js` |
 | Подбор товаров | MCP/catalog-service (текущий путь) | `src/visionagent.js`, `src/catalogclient.js`, `catalog-service/` |
@@ -506,7 +507,7 @@ flowchart LR
 2. Проверяются auth и кредиты; модель/разрешение. (`POST /api/rooms` — без rate limit; прочие мутирующие роуты под лимитом.)
 3. В одной транзакции: `rooms` + N × `renders(status=queued)`, списание за каждый вариант.
 4. Воркер забирает рендер через `FOR UPDATE SKIP LOCKED`, ставит lease 5 минут и `claimed_by`.
-5. При первом enqueue запускается асинхронная очистка (если нужно). `processRender` ждёт shell ≤3 мин, собирает контекст (vision из `room_analysis`, art direction + direction одним вызовом) и вызывает OpenRouter.
+5. При первом enqueue запускается асинхронная очистка (если нужно). `processRender` ждёт shell до 30 с (`RENDER_SHELL_WAIT_MS`), собирает base-промт (`buildFastPrompt`) и вызывает OpenRouter одним image-вызовом.
 6. Результат — в Storage, анализ — в `renders.analysis`, стоимость — в `cost_usd`; стоимость очистки — в `rooms.cleanup_cost_usd`.
 7. UI поллит `GET /api/rooms/:id` до `done`/`error`; прогресс «N из 8» по рендерам.
 
@@ -536,8 +537,8 @@ flowchart LR
 | `products`, `style_products` | каталог и избранные товары стиля |
 | `styles`, `style_references`, `concepts` | стили, референсы, концепции |
 | `credit_txn`, `payments`, `refunds`, `receipts` | кредиты и платежи |
-| `room_analysis` | кэш анализа комнаты: размеры/мебель/ремонт/art direction/layout |
-| `generation_cache` | кэш layout-плана (kind/key/value, TTL) |
+| `room_analysis` | кэш анализа комнаты: размеры/мебель/ремонт/art direction/layout (с 2026-12-02 воркером не используется) |
+| `generation_cache` | кэш layout-плана (kind/key/value, TTL; вне пайплайна) |
 | `render_likes`, `render_comments` | шаринг |
 | `product_clicks` | клики из сметы через `/go/:id` |
 | `app_settings` | модели, прокси, правила промта, настройки |
@@ -617,13 +618,11 @@ flowchart LR
   C --> CL["cleanup при первом enqueue (async, если включён)"]
   C --> W["Worker: claim + lease"]
   CL --> W
-  W --> V["repair_scope ∥ art_direction + direction ∥ layout"]
-  V --> P["buildPrompt (design-first)"]
-  P --> I["design: FLUX 3 Image"]
+  W --> P["buildFastPrompt"]
+  P --> I["design: один image-вызов (FLUX 3 Image)"]
   I --> S["fitAspect + storage"]
-  S --> R["architect review (vision)"]
-  R --> ANA["analysis: surfaces/RAL/electrical/suggestions"]
-  ANA --> DONE["render done"]
+  S --> QA["architecture QA (env, default off)"]
+  QA --> DONE["render done"]
 ```
 
 ### 1. Ввод
@@ -648,33 +647,26 @@ flowchart LR
 
 ### 4. Vision-этапы
 
-- `repair_scope` — объём ремонта (пол/потолок/стены/двери), параллельно с арт-директором.
-- `art_direction` — один vision-вызов: размеры, объектив, мебель, палитра и (при концепции) `direction` в том же JSON.
-- `layout` — планировщик стартует параллельно с арт-директором всегда; применяется только для пустой комнаты (план меблированной комнаты отбрасывается).
+С 2026-12-02 в базовом рендере их нет: один image-вызов, без `repair_scope`, арт-директора и layout-плана. Vision остаётся в правках (товарный QA) и в разборе интерьера по кнопке.
 
 ### 5. Direction и кэш
 
-- Один vision-вызов арт-директора: факты по фото + поле `direction` при выбранной концепции; без концепции — `facts_only`.
-- Кэш `room_analysis` (миграция `059`): фото/shell, стиль, концепт, `keepFurniture`, размеры. Повторный рендер пары не платит за vision.
-- `generation_cache` — только layout-план (TTL 30 дней).
-- История для direction — `design_registry` пользователя + последние рендеры комнаты.
-- Отдельного `designeragent` и `DIRECTION_CACHE_*` больше нет.
+- Direction, кэш `room_analysis` и `generation_cache` базовой генерацией не используются: воркер их не читает и не пишет.
+- Модули `src/artdirector.js`, `src/roomanalysis.js`, `src/variability.js`/`variety.js`, `src/layoutagent.js`, `src/openings.js`, `src/bboxprompt.js` остаются в репо; арт-директор вызывается только из `/api/estimate-room`.
 
 ### 6. Промт
 
-`src/openrouter.js`:
+Базовый промт собирает `buildFastPrompt` (`src/fastprompt.js`), ~1,7К символов:
 
 - карта изображений: исходник + необязательный art ref; product refs нет;
-- `ARCHITECTURE LOCK`, `GEOMETRY LOCK`, `ART DIRECTION`, `VARIABILITY`, `ROOM DIMENSIONS AND SCALE`, `SCALE PLAN`, `BED SIZE`, `RADIATOR COVERS`;
-- `KEEP EXACTLY`, `FURNITURE MODE`, `CHANGE / DEEP TRANSFORMATION`, `COMPOSITION`, `LIGHTING DESIGN`;
-- `CLEANUP / REALISM`, `WINDOW STYLING`, `LIFE & STYLING`, `PINTEREST-LEVEL STYLING`;
-- `STYLE`, `MATERIAL CLASS`, `OUTPUT`, `AVOID`.
+- блоки `TASK`, `ARCHITECTURE LOCK`, `STYLE`, `ROOM`, `FURNITURE`, `FINISHED INTERIOR`, `DIMENSIONS` (при наличии размеров), `OUTPUT`;
+- правила — константы в коде; у типов комнат — поле `fast` в `src/roomtypes.js`; описание стиля — `styles.prompt_description` или словарь `STYLES`.
 
-Правила редактируются в админке «Промт» (`app_settings.prompt.rules.v1`), дефолты — `src/promptconfig.js`. Известный баг: `catalogOn`, `styling` не доходят до генерации; `furnitureOff` исправлен. Регрессия промтов — `npm run test:regression`.
+Правила админки (`app_settings.prompt.rules.v1`, `src/promptconfig.js`) base-генерацией не используются. Edit/move-промты — `buildEditPrompt`/`buildMoveRemovalPrompt` в `src/openrouter.js`. Регрессия промтов — `npm run test:regression`.
 
 ### 7. Очистка и image generation
 
-- При `keep_furniture=false` + включённой очистке: FLUX 3 Klein запускается асинхронно при первом enqueue, shell хранится в `rooms.precleaned_shell_path`; `processRender` ждёт его ≤3 мин, затем рисует по shell.
+- При `keep_furniture=false` + включённой очистке: FLUX 3 Klein запускается асинхронно при первом enqueue, shell хранится в `rooms.precleaned_shell_path`; `processRender` ждёт его до 30 с (`RENDER_SHELL_WAIT_MS`), затем рисует по shell.
 - Основной вызов — FLUX 3 Image (модель/разрешение из админки), 1K/auto по умолчанию.
 - `resolution` не отправляется для моделей, которые его не поддерживают (FLUX 2 Pro).
 - Выход прогоняется через `fitAspect` к пропорции исходника; стоимость (`usage.cost`) — в `renders.cost_usd`. Стоимость cleanup — в `rooms.cleanup_cost_usd`.
@@ -705,19 +697,13 @@ flowchart LR
 
 ## Логи и метрики
 
-- `render_start`, `repair_scope_ok`, `art_direction_ok`, `design_direction_ok`, `room_analysis_cache_hit`, `room_cleanup_done`, `room_cleanup_wait_timeout`, `render_analysis_auto`, `render_image_ok`, `render_done`, `render_error`, `render_lease_lost`.
+- `render_start`, `room_cleanup_done`, `room_cleanup_wait_timeout`, `render_analysis_auto`, `render_image_ok`, `render_done`, `render_error`, `render_lease_lost`.
 - `renders.prompt`, `renders.meta`, `renders.cost_breakdown`.
 - Замеры ёмкости: [ops/QUEUE-CAPACITY.md](ops/QUEUE-CAPACITY.md).
 
-## BBOX-заморозка архитектуры (экспериментальная)
+## BBOX-заморозка архитектуры (вне пайплайна)
 
-`BBOX_LOCK_ENABLED` включён по умолчанию. Перед генерацией запускается vision-детектор проёмов (`src/openings.js`): окна, двери и крупные встроенные элементы получают bbox в сетке 0–1000. Кэш `room_analysis` (артефакт `openings`) делает повторные рендеры комнаты бесплатными.
-
-Результат вставляется в базовый промт как FLUX 3 bbox JSON: Keep-строки с `from=ref_image_0`, `src_bbox=tgt_bbox`, и id-ссылки (`<window_1>`) в теле промпта, чтобы upsampler не сбросил аннотации.
-
-Для пустых комнат планировщик (`src/layoutagent.js`) тоже может возвращать `frame_bbox` для отдельно стоящей мебели. Эти предметы добавляются в тот же bbox JSON как New-строки (`from: null`) и упоминаются в теле промпта (`<sofa_1>`), фиксируя положение новой мебели без передачи её как референсного изображения.
-
-Отключить фичу можно переменной `BBOX_LOCK_ENABLED=false`.
+С 2026-12-02 базовый рендер bbox-заморозку не использует: `src/openings.js` и `src/bboxprompt.js` остаются в репо, но воркером не вызываются, `BBOX_LOCK_ENABLED` ни на что не влияет.
 
 ## Каталог 32 стилей
 
@@ -729,19 +715,13 @@ flowchart LR
 
 Матрица совместимости — 32 × 10 (320 ячеек). `prompt_en` пишется по гайду FLUX 3: полный сцен-капшн, свет с направлением, hex+имя цвета, камера, позитивные формулировки.
 
-## Designer signature move
+## Designer signature move (вне пайплайна)
 
-Арт-директор (`src/artdirector.js`, `src/designerprompt.js`) теперь возвращает `signature_move` — один конкретный авторский приём для комнаты. Он вставляется в базовый промт отдельным блоком `DESIGNER SIGNATURE MOVE`, чтобы модель чётко исполнила главный дизайнерский жест и не растворила его в общем тексте.
+С 2026-12-02 арт-директор в базовой генерации не вызывается, блок `DESIGNER SIGNATURE MOVE` в промт не попадает. Код (`src/artdirector.js`, `src/designerprompt.js`) остаётся в репо.
 
-## Вариативность (variability axes)
+## Вариативность (variability axes, вне пайплайна)
 
-`src/variety.js` + `src/designdata.js` дают детерминированную вариативность повторных рендеров:
-- акцентный цвет ротируется внутри палитры стиля по `seed` (render id);
-- emphasis меняет композиционный фокус;
-- оси стиля (`temperature`, `light`, `texture`, `density`/`contrast`/`geometry`, `styling`, `composition`) выбираются по `seed` и переводятся в конкретные execution-инструкции в промте;
-- avoid-список не повторяет последние 5 focal_zone / main_move / palette direction.
-
-Оси не переопределяют палитру, акцент, геометрию и bbox-заморозку.
+С 2026-12-02 базовая генерация variability не использует: `src/variety.js`/`src/variability.js` остаются в репо, но воркером не вызываются. Повторные рендеры отличаются только за счёт самой модели.
 
 ## Architecture QA
 
@@ -753,9 +733,8 @@ flowchart LR
 - Нет inpainting люстр/розеток.
 - Один провайдер — OpenRouter.
 - Style-ref/hero-референсы выключены по умолчанию.
-- BBOX-заморозка требует включения `BBOX_LOCK_ENABLED` и проверки на canary.
-- Часть правил админки не применяется: `catalogOn`, `styling` (см. выше).
-- Direction/акцент для кастомных admin-стилей без статической палитры — ограничены.
+- Правила админки (`promptconfig`: `catalogOn`, `styling` и др.) base-генерацией не применяются — промт собирается из констант `src/fastprompt.js`.
+- Direction/акцент/variability/bbox-заморозка в base-генерации не используются (см. выше).
 
 ## Связанные документы
 
@@ -771,52 +750,50 @@ flowchart LR
 
 # Правила промта
 
-Промт = **код** + **редактируемые правила**.
+Base-промт = **код** (`src/fastprompt.js`). Редактируемые правила `promptconfig` с 2026-12-02 в генерацию не подключены.
 
-- Код: `src/openrouter.js` (структура, KEEP/CHANGE, output), `src/roomtypes.js` (комнаты, слоты), `src/artdirector.js` (факты + direction одним вызовом).
-- Правила: `src/promptconfig.js` (дефолты) + `app_settings.prompt.rules.v1` (админка «Промт»).
+- Код: `src/fastprompt.js` (base-промт, правила — константы), `src/openrouter.js` (edit/move-промты), `src/roomtypes.js` (комнаты, поле `fast`).
+- Правила: `src/promptconfig.js` (дефолты) + `app_settings.prompt.rules.v1` (админка «Промт») — сохраняются, но в base-генерацию не попадают.
 
-## Поля
+## Поля (legacy, в base-генерацию не попадают)
 
 | Ключ | Что задаёт | Применяется |
 |---|---|---|
-| `lighting` | тёплый многослойный свет, cove, лампы, запрет плоского света | да |
-| `cleanup` | убрать/спрятать ТВ, провода, радиатор, старые зеркала/люстры | да |
-| `window` | шторы, тюль, римские/рулонные, скрытый карниз | да |
-| `pinterest` | арт, полки, мелочи, техника, плюш, сцены | да |
-| `photo` | 24–35 мм, golden hour, film grain, grading, не CGI | да |
-| `dimensions` | блок размеров комнаты | да |
-| `geometryLock` | нерушимая геометрия: метры + запреты проёмов/высоты/перспективы | да |
-| `scalePlan` | план мебели/проходов | да |
-| `bed` | длина кровати (спальня/детская) | да |
-| `radiators` | вентилируемые экраны | да |
-| `furnitureOn` | «оставить мебель» | да |
-| `furnitureOff` | «мебель не учитывать» | да |
-| `catalogOn` / `catalogOff` | товары/смета | **нет — известный баг** |
-| `styling` (room) | Pinterest-стайлинг комнаты | **нет — известный баг** |
-| `extra` | свободный текст | да |
-| `avoid` | негативный список | да |
+| `lighting` | тёплый многослойный свет, cove, лампы, запрет плоского света | нет |
+| `cleanup` | убрать/спрятать ТВ, провода, радиатор, старые зеркала/люстры | нет |
+| `window` | шторы, тюль, римские/рулонные, скрытый карниз | нет |
+| `pinterest` | арт, полки, мелочи, техника, плюш, сцены | нет |
+| `photo` | 24–35 мм, golden hour, film grain, grading, не CGI | нет |
+| `dimensions` | блок размеров комнаты | нет |
+| `geometryLock` | нерушимая геометрия: метры + запреты проёмов/высоты/перспективы | нет |
+| `scalePlan` | план мебели/проходов | нет |
+| `bed` | длина кровати (спальня/детская) | нет |
+| `radiators` | вентилируемые экраны | нет |
+| `furnitureOn` | «оставить мебель» | нет |
+| `furnitureOff` | «мебель не учитывать» | нет |
+| `catalogOn` / `catalogOff` | товары/смета | нет |
+| `styling` (room) | Pinterest-стайлинг комнаты | нет |
+| `extra` | свободный текст | нет |
+| `avoid` | негативный список | нет |
 
-Оставшийся баг (`catalogOn`/`styling`) зафиксирован в [docs/redesign](redesign/2026-11-11-redesign-codebase/redesign.md); `furnitureOff` исправлен. Регрессия промтов — `npm run test:regression`.
+Регрессия промтов — `npm run test:regression` (фиксирует вывод `buildFastPrompt`).
 
 ## Структура base-промта
 
-1. `IMAGE ROLES` — исходник + максимум один art ref; product refs нет.
-2. `TASK` — глубокий редизайн, WOW, Pinterest, не шоурум; первое предложение — тождество комнаты и камеры.
-3. `ARCHITECTURE LOCK` — архитектура/камера/пропорции (позитивные формулировки: PRESERVE EXACTLY).
-4. `GEOMETRY LOCK` — дословные метры и неизменность окон/дверей/высоты/перспективы.
-5. `ART DIRECTION` + `VARIABILITY` — замысел и новизна комнаты из одного vision-вызова.
-6. `ROOM DIMENSIONS AND SCALE`, `SCALE PLAN`, `BED SIZE`, `RADIATOR COVERS`.
-7. `KEEP EXACTLY`, `FURNITURE MODE`.
-8. `CHANGE / DEEP TRANSFORMATION`, `COMPOSITION`, `LIGHTING DESIGN`.
-9. `CLEANUP / REALISM`, `WINDOW STYLING`, `LIFE & STYLING`, `PINTEREST-LEVEL STYLING`.
-10. `STYLE`, `MATERIAL CLASS`, `OUTPUT`, `FINAL STATE` (бывший `AVOID`) — позитивное описание итогового кадра, без negative-промптов.
+Собирается `buildFastPrompt` (`src/fastprompt.js`), ~1,7К символов:
 
-## Direction
+1. `TASK` — тот же room с той же камеры; finished interior, готовый к заселению.
+2. `ARCHITECTURE LOCK` — камера, объём, окна/двери, встроенное, розетки/радиаторы (позитивные формулировки: PRESERVE EXACTLY).
+3. `STYLE` — `styles.prompt_description` или словарь `STYLES`.
+4. `ROOM` — однострочник типа комнаты (поле `fast` в `src/roomtypes.js`).
+5. `FURNITURE` — сохранить существующую или обставить с нуля (`keepFurniture`).
+6. `FINISHED INTERIOR` — жилой, законченный интерьер, не шоурум.
+7. `DIMENSIONS` — при наличии размеров комнаты.
+8. `OUTPUT` — фотореалистичное editorial-фото, не CGI.
 
-- Один vision-вызов `buildArtDirection`: факты по фото + поле `direction` (карточки стиля/концепции и история на входе).
-- Без концепции или при конфликтной паре — `facts_only`; `prompt_en` (60–120 слов) идёт в `ART DIRECTION`.
-- Повторные рендеры — из `room_analysis`; новизна — `src/variability.js`. См. [GENERATION.md](GENERATION.md#5-direction-и-кэш).
+## Direction (вне пайплайна)
+
+- С 2026-12-02 арт-директор и variability в базовой генерации не вызываются; `buildArtDirection` остался только для `/api/estimate-room`. См. [GENERATION.md](GENERATION.md#5-direction-и-кэш).
 
 ## Позитивные формулировки вместо negative prompt
 
@@ -837,10 +814,9 @@ Edit-промт короткий: «Image 1 — current render, Image 2 — refe
 
 ## Как менять
 
-1. Малые изменения — в админке «Промт», сохранить, тестовая генерация.
-2. Дефолт — обновить `DEFAULT_PROMPT_CONFIG` в `src/promptconfig.js`.
-3. Не дублировать текст в `openrouter.js` и `promptconfig.js`.
-4. После изменения — `npm test`, `npm run test:regression`, canary, `docs/HISTORY.md`.
+1. Base-промт — в `src/fastprompt.js` (блоки-константы) и `src/roomtypes.js` (поле `fast`); админка «Промт» на генерацию не влияет.
+2. Не дублировать текст правил в нескольких местах.
+3. После изменения — `npm test`, `npm run test:regression`, canary, `docs/HISTORY.md`.
 
 ## Связанные документы
 
@@ -979,7 +955,7 @@ URL: `/admin`
 
 Правила в `app_settings.prompt.rules.v1`, дефолты — `src/promptconfig.js`. Поля: свет, размеры, геометрия (`GEOMETRY LOCK`), план масштаба, кровать, радиаторы, уборка/техника, окна/текстиль, Pinterest, фотография, мебель, каталог, дополнительно, запреты.
 
-**Известный баг:** `catalogOn`, `styling` не доходят до генерации; `furnitureOff` исправлен. Остальные правила применяются. Подробно — [docs/redesign](redesign/2026-11-11-redesign-codebase/redesign.md).
+С 2026-12-02 эти правила base-генерацией не применяются: base-промт собирается из констант `src/fastprompt.js` (бывший `buildPrompt` удалён). Админка «Промт» сохраняет значения, но в генерацию они не попадают. Подробно — [docs/redesign](redesign/2026-11-11-redesign-codebase/redesign.md).
 
 ## Стили
 
@@ -2513,7 +2489,7 @@ Cleanup запускается при первом enqueue, а не внутри
 
 ## ADR-019: регрессия промтов как гейт
 
-Любое изменение `buildPrompt`/правил проверяется 20 конфигурациями (5 комнат × 4 стиля) без платных вызовов: baseline и diff в `docs/regression`, `npm run test:regression` в CI. Это ловит невидимые изменения рецепта до live-генерации.
+Любое изменение `buildFastPrompt` проверяется 20 конфигурациями (5 комнат × 4 стиля) без платных вызовов: baseline и diff в `docs/regression`, `npm run test:regression` в CI. Это ловит невидимые изменения рецепта до live-генерации.
 
 ## ADR-020: один вызов вместо двух агентов
 
@@ -2533,7 +2509,7 @@ Cleanup запускается при первом enqueue, а не внутри
 
 # AI-интеграция
 
-Провайдер генерации/vision изолирован в `src/openrouter.js`; direction — часть одного vision-вызова арт-директора (`src/artdirector.js`) с кэшем `room_analysis`. Актуальный пайплайн — [GENERATION.md](GENERATION.md).
+Провайдер генерации/vision изолирован в `src/openrouter.js`; base-промт собирает `src/fastprompt.js` (один image-вызов, без vision-стадий). Арт-директор (`src/artdirector.js`) и кэш `room_analysis` с 2026-12-02 генерацией не используются. Актуальный пайплайн — [GENERATION.md](GENERATION.md).
 
 ## Текущая конфигурация
 
@@ -2555,7 +2531,7 @@ export const MOCK_MODE;
 export function log(obj);
 export async function assertConfig();
 export async function listImageModels();
-export function buildPrompt({ style, priceTier, roomType, imageMap, keepFurniture, dimensions, artDirection, repairScope, layoutPlan, ... });
+export function buildFastPrompt({ style, styleDescription, roomType, keepFurniture, dimensions }); // src/fastprompt.js
 export function buildEditPrompt({ roomType, target, instruction, hasRef, refLabel, refDimensions });
 export async function generateRender({ prompt, sourceImageB64, referenceImagesB64, aspectRatio, resolution, model });
 export async function generateCleanupRender({ prompt, sourceImageB64, aspectRatio, model, resolution, aspect });
@@ -2569,19 +2545,16 @@ export function snapAspect(width, height, allowed);
 export const MAX_REFERENCES; // 4
 ```
 
-## Direction и кэш
+## Direction и кэш (вне пайплайна)
 
-- `buildArtDirection` (`src/artdirector.js`) — один vision-вызов: факты по фото + поле `direction` при выбранной концепции; без концепции или при конфликтной паре — `facts_only`.
-- `room_analysis` (миграция `059`): ключ по фото/shell/стилю/концепту/`keepFurniture`/размерам; повторный рендер той же пары не платит за vision.
-- `generation_cache` используется для layout-плана (TTL 30 дней), не для direction.
-- Отдельного direction-агента и `DIRECTION_CACHE_*` больше нет; история берётся из `design_registry` и последних рендеров комнаты.
+- С 2026-12-02 базовая генерация direction и кэш не использует: воркер `room_analysis`/`generation_cache` не читает и не пишет.
+- `buildArtDirection` (`src/artdirector.js`) вызывается только из `/api/estimate-room` (фронтендом не вызывается).
+- Отдельного direction-агента и `DIRECTION_CACHE_*` больше нет.
 
-## Арт-директор и repair scope
+## Арт-директор и repair scope (вне пайплайна)
 
-- `buildArtDirection` — vision по фото: размеры, объектив, мебель, палитра, свет.
-- `buildRepairScope` — объём ремонта; запускается параллельно с арт-директором.
-- `buildLayoutPlan` — только пустая комната; `fitLayoutPlan` проверяет проходы; `x_cm/y_cm` в промт не передаются, кэш по комнате, ≤5 прошлых стратегий.
-- Стоимость vision/design — в `renders.cost_breakdown`; стоимость cleanup — в `rooms.cleanup_cost_usd`; авто-разбор `PARSE_AUTO` — ключ `render_analysis_auto`.
+- `buildArtDirection`, `buildRepairScope`, `buildLayoutPlan` базовой генерацией не вызываются; код остаётся в репо (`src/artdirector.js`, `src/layoutagent.js`).
+- Стоимость design — в `renders.cost_breakdown`; стоимость cleanup — в `rooms.cleanup_cost_usd`; авто-разбор `PARSE_AUTO` — ключ `render_analysis_auto`.
 
 ## Возможности моделей
 

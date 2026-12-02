@@ -34,10 +34,10 @@ flowchart LR
 | Worker | claim/lease, `processRender`, стадии, refund | `src/jobs.js` |
 | Очередь | `renders` + lease/`claimed_by`, `WORKER_CONCURRENCY` | `src/db.js`, `src/jobs.js` |
 | Image-слот | семафор image-вызовов: система/провайдер/пользователь | `src/imageslot.js` |
-| Direction | один vision-вызов арт-директора + `room_analysis` | `src/artdirector.js`, `src/roomanalysis.js`, `src/variability.js` |
+| Direction | вне пайплайна с 2026-12-02 (base-рендер — один image-вызов) | `src/artdirector.js`, `src/roomanalysis.js`, `src/variability.js` |
 | Postgres | пользователи, комнаты, рендеры, товары, стили, кредиты, платежи | `src/db.js`, `migrations/` |
 | Storage | фото, рендеры, картинки товаров/референсов | `src/storage.js` |
-| OpenRouter | image + vision (direction — часть vision-вызова арт-директора) | `src/openrouter.js`, `src/openrouteragent.js` |
+| OpenRouter | image + vision | `src/openrouter.js`, `src/openrouteragent.js` |
 | Resend/SMTP | OTP и письма | `src/auth.js`, `src/mailer.js` |
 | Платежи | Robokassa/ЮKassa, вебхуки, возвраты | `src/payments.js`, `src/robokassa.js` |
 | Подбор товаров | MCP/catalog-service (текущий путь) | `src/visionagent.js`, `src/catalogclient.js`, `catalog-service/` |
@@ -53,7 +53,7 @@ flowchart LR
 2. Проверяются auth и кредиты; модель/разрешение. (`POST /api/rooms` — без rate limit; прочие мутирующие роуты под лимитом.)
 3. В одной транзакции: `rooms` + N × `renders(status=queued)`, списание за каждый вариант.
 4. Воркер забирает рендер через `FOR UPDATE SKIP LOCKED`, ставит lease 5 минут и `claimed_by`.
-5. При первом enqueue запускается асинхронная очистка (если нужно). `processRender` ждёт shell ≤3 мин, собирает контекст (vision из `room_analysis`, art direction + direction одним вызовом) и вызывает OpenRouter.
+5. При первом enqueue запускается асинхронная очистка (если нужно). `processRender` ждёт shell до 30 с (`RENDER_SHELL_WAIT_MS`), собирает base-промт (`buildFastPrompt`) и вызывает OpenRouter одним image-вызовом.
 6. Результат — в Storage, анализ — в `renders.analysis`, стоимость — в `cost_usd`; стоимость очистки — в `rooms.cleanup_cost_usd`.
 7. UI поллит `GET /api/rooms/:id` до `done`/`error`; прогресс «N из 8» по рендерам.
 
@@ -83,8 +83,8 @@ flowchart LR
 | `products`, `style_products` | каталог и избранные товары стиля |
 | `styles`, `style_references`, `concepts` | стили, референсы, концепции |
 | `credit_txn`, `payments`, `refunds`, `receipts` | кредиты и платежи |
-| `room_analysis` | кэш анализа комнаты: размеры/мебель/ремонт/art direction/layout |
-| `generation_cache` | кэш layout-плана (kind/key/value, TTL) |
+| `room_analysis` | кэш анализа комнаты: размеры/мебель/ремонт/art direction/layout (с 2026-12-02 воркером не используется) |
+| `generation_cache` | кэш layout-плана (kind/key/value, TTL; вне пайплайна) |
 | `render_likes`, `render_comments` | шаринг |
 | `product_clicks` | клики из сметы через `/go/:id` |
 | `app_settings` | модели, прокси, правила промта, настройки |

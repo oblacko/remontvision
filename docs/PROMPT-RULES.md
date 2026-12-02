@@ -1,51 +1,49 @@
 # Правила промта
 
-Промт = **код** + **редактируемые правила**.
+Base-промт = **код** (`src/fastprompt.js`). Редактируемые правила `promptconfig` с 2026-12-02 в генерацию не подключены.
 
-- Код: `src/openrouter.js` (структура, KEEP/CHANGE, output), `src/roomtypes.js` (комнаты, слоты), `src/artdirector.js` (факты + direction одним вызовом).
-- Правила: `src/promptconfig.js` (дефолты) + `app_settings.prompt.rules.v1` (админка «Промт»).
+- Код: `src/fastprompt.js` (base-промт, правила — константы), `src/openrouter.js` (edit/move-промты), `src/roomtypes.js` (комнаты, поле `fast`).
+- Правила: `src/promptconfig.js` (дефолты) + `app_settings.prompt.rules.v1` (админка «Промт») — сохраняются, но в base-генерацию не попадают.
 
-## Поля
+## Поля (legacy, в base-генерацию не попадают)
 
 | Ключ | Что задаёт | Применяется |
 |---|---|---|
-| `lighting` | тёплый многослойный свет, cove, лампы, запрет плоского света | да |
-| `cleanup` | убрать/спрятать ТВ, провода, радиатор, старые зеркала/люстры | да |
-| `window` | шторы, тюль, римские/рулонные, скрытый карниз | да |
-| `pinterest` | арт, полки, мелочи, техника, плюш, сцены | да |
-| `photo` | 24–35 мм, golden hour, film grain, grading, не CGI | да |
-| `dimensions` | блок размеров комнаты | да |
-| `geometryLock` | нерушимая геометрия: метры + запреты проёмов/высоты/перспективы | да |
-| `scalePlan` | план мебели/проходов | да |
-| `bed` | длина кровати (спальня/детская) | да |
-| `radiators` | вентилируемые экраны | да |
-| `furnitureOn` | «оставить мебель» | да |
-| `furnitureOff` | «мебель не учитывать» | да |
-| `catalogOn` / `catalogOff` | товары/смета | **нет — известный баг** |
-| `styling` (room) | Pinterest-стайлинг комнаты | **нет — известный баг** |
-| `extra` | свободный текст | да |
-| `avoid` | негативный список | да |
+| `lighting` | тёплый многослойный свет, cove, лампы, запрет плоского света | нет |
+| `cleanup` | убрать/спрятать ТВ, провода, радиатор, старые зеркала/люстры | нет |
+| `window` | шторы, тюль, римские/рулонные, скрытый карниз | нет |
+| `pinterest` | арт, полки, мелочи, техника, плюш, сцены | нет |
+| `photo` | 24–35 мм, golden hour, film grain, grading, не CGI | нет |
+| `dimensions` | блок размеров комнаты | нет |
+| `geometryLock` | нерушимая геометрия: метры + запреты проёмов/высоты/перспективы | нет |
+| `scalePlan` | план мебели/проходов | нет |
+| `bed` | длина кровати (спальня/детская) | нет |
+| `radiators` | вентилируемые экраны | нет |
+| `furnitureOn` | «оставить мебель» | нет |
+| `furnitureOff` | «мебель не учитывать» | нет |
+| `catalogOn` / `catalogOff` | товары/смета | нет |
+| `styling` (room) | Pinterest-стайлинг комнаты | нет |
+| `extra` | свободный текст | нет |
+| `avoid` | негативный список | нет |
 
-Оставшийся баг (`catalogOn`/`styling`) зафиксирован в [docs/redesign](redesign/2026-11-11-redesign-codebase/redesign.md); `furnitureOff` исправлен. Регрессия промтов — `npm run test:regression`.
+Регрессия промтов — `npm run test:regression` (фиксирует вывод `buildFastPrompt`).
 
 ## Структура base-промта
 
-1. `IMAGE ROLES` — исходник + максимум один art ref; product refs нет.
-2. `TASK` — глубокий редизайн, WOW, Pinterest, не шоурум; первое предложение — тождество комнаты и камеры.
-3. `ARCHITECTURE LOCK` — архитектура/камера/пропорции (позитивные формулировки: PRESERVE EXACTLY).
-4. `GEOMETRY LOCK` — дословные метры и неизменность окон/дверей/высоты/перспективы.
-5. `ART DIRECTION` + `VARIABILITY` — замысел и новизна комнаты из одного vision-вызова.
-6. `ROOM DIMENSIONS AND SCALE`, `SCALE PLAN`, `BED SIZE`, `RADIATOR COVERS`.
-7. `KEEP EXACTLY`, `FURNITURE MODE`.
-8. `CHANGE / DEEP TRANSFORMATION`, `COMPOSITION`, `LIGHTING DESIGN`.
-9. `CLEANUP / REALISM`, `WINDOW STYLING`, `LIFE & STYLING`, `PINTEREST-LEVEL STYLING`.
-10. `STYLE`, `MATERIAL CLASS`, `OUTPUT`, `FINAL STATE` (бывший `AVOID`) — позитивное описание итогового кадра, без negative-промптов.
+Собирается `buildFastPrompt` (`src/fastprompt.js`), ~1,7К символов:
 
-## Direction
+1. `TASK` — тот же room с той же камеры; finished interior, готовый к заселению.
+2. `ARCHITECTURE LOCK` — камера, объём, окна/двери, встроенное, розетки/радиаторы (позитивные формулировки: PRESERVE EXACTLY).
+3. `STYLE` — `styles.prompt_description` или словарь `STYLES`.
+4. `ROOM` — однострочник типа комнаты (поле `fast` в `src/roomtypes.js`).
+5. `FURNITURE` — сохранить существующую или обставить с нуля (`keepFurniture`).
+6. `FINISHED INTERIOR` — жилой, законченный интерьер, не шоурум.
+7. `DIMENSIONS` — при наличии размеров комнаты.
+8. `OUTPUT` — фотореалистичное editorial-фото, не CGI.
 
-- Один vision-вызов `buildArtDirection`: факты по фото + поле `direction` (карточки стиля/концепции и история на входе).
-- Без концепции или при конфликтной паре — `facts_only`; `prompt_en` (60–120 слов) идёт в `ART DIRECTION`.
-- Повторные рендеры — из `room_analysis`; новизна — `src/variability.js`. См. [GENERATION.md](GENERATION.md#5-direction-и-кэш).
+## Direction (вне пайплайна)
+
+- С 2026-12-02 арт-директор и variability в базовой генерации не вызываются; `buildArtDirection` остался только для `/api/estimate-room`. См. [GENERATION.md](GENERATION.md#5-direction-и-кэш).
 
 ## Позитивные формулировки вместо negative prompt
 
@@ -66,10 +64,9 @@ Edit-промт короткий: «Image 1 — current render, Image 2 — refe
 
 ## Как менять
 
-1. Малые изменения — в админке «Промт», сохранить, тестовая генерация.
-2. Дефолт — обновить `DEFAULT_PROMPT_CONFIG` в `src/promptconfig.js`.
-3. Не дублировать текст в `openrouter.js` и `promptconfig.js`.
-4. После изменения — `npm test`, `npm run test:regression`, canary, `docs/HISTORY.md`.
+1. Base-промт — в `src/fastprompt.js` (блоки-константы) и `src/roomtypes.js` (поле `fast`); админка «Промт» на генерацию не влияет.
+2. Не дублировать текст правил в нескольких местах.
+3. После изменения — `npm test`, `npm run test:regression`, canary, `docs/HISTORY.md`.
 
 ## Связанные документы
 
