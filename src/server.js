@@ -565,6 +565,30 @@ app.get('/api/auth/telegram/config', h(async (_req, res) => {
   res.json({ configured: telegramConfigured(), bot_name: telegramBotName() });
 }));
 
+const TELEGRAM_BROWSER_COOKIE = 'rv_tg_browser';
+
+function telegramBrowserSecret(req) {
+  const raw = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith(TELEGRAM_BROWSER_COOKIE + '='));
+  if (!raw) return '';
+  try {
+    return decodeURIComponent(raw.slice(TELEGRAM_BROWSER_COOKIE.length + 1));
+  } catch {
+    return '';
+  }
+}
+
+function telegramBrowserHash(secret) {
+  return crypto.createHash('sha256').update(secret).digest('hex');
+}
+
+function telegramBrowserMatches(req, row) {
+  const secret = telegramBrowserSecret(req);
+  if (!secret || typeof row?.browser_hash !== 'string' || !/^[0-9a-f]{64}$/.test(row.browser_hash)) return false;
+  const expected = Buffer.from(row.browser_hash, 'hex');
+  const actual = crypto.createHash('sha256').update(secret).digest();
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
 // Deep-link: согласия сохраняем до ухода в Telegram, а акцепты пишем после consume.
 app.post('/api/auth/telegram/link', telegramLinkRateLimit, h(async (req, res) => {
   if (!telegramConfigured()) {
@@ -573,15 +597,27 @@ app.post('/api/auth/telegram/link', telegramLinkRateLimit, h(async (req, res) =>
   }
   requireConsents(req.body?.consents);
   const link = createLoginToken();
-  await q.createTelegramLoginToken(link.token, req.body.consents);
+  const browserSecret = crypto.randomBytes(24).toString('base64url');
+  await q.createTelegramLoginToken(link.token, req.body.consents, telegramBrowserHash(browserSecret));
+  const secure = APP_URL.startsWith('https') || req.secure ? '; Secure' : '';
+  res.append('Set-Cookie', `${TELEGRAM_BROWSER_COOKIE}=${encodeURIComponent(browserSecret)}; Path=/api/auth/telegram; HttpOnly; SameSite=Strict; Max-Age=${link.expires_in}${secure}`);
   res.json(link);
 }));
 
 app.get('/api/auth/telegram/link/:token', h(async (req, res) => {
   const token = String(req.params.token || '');
   const row = await q.telegramLoginToken(token);
-  const createdAt = row ? new Date(row.created_at).getTime() : 0;
-  if (row?.status === 'pending' && createdAt > Date.now() - TELEGRAM_LOGIN_TTL_SEC * 1000) {
+  if (!row) {
+    res.status(410).json({ error: 'Ссылка входа истекла' });
+    return;
+  }
+  // Login CSRF: подтвердить в Telegram может другой человек, но сессию получит только инициатор.
+  if (!telegramBrowserMatches(req, row)) {
+    res.status(403).json({ error: 'Откройте ссылку входа в том же браузере' });
+    return;
+  }
+  const createdAt = new Date(row.created_at).getTime();
+  if (row.status === 'pending' && createdAt > Date.now() - TELEGRAM_LOGIN_TTL_SEC * 1000) {
     res.json({ status: 'pending' });
     return;
   }

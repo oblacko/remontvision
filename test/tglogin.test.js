@@ -20,7 +20,9 @@ function tokenStore(rows, now = NOW) {
   return {
     async confirmTelegramLoginToken(token, telegramUserId, username) {
       const row = rows.get(token);
-      if (!row || row.status !== 'pending' || row.createdAt <= now - 600_000) return null;
+      if (!row || row.createdAt <= now - 600_000) return null;
+      if (row.status === 'confirmed' && row.telegram_user_id === String(telegramUserId)) return { ...row };
+      if (row.status !== 'pending') return null;
       row.status = 'confirmed';
       row.telegram_user_id = String(telegramUserId);
       row.username = username;
@@ -58,15 +60,24 @@ test('login token has 24 random bytes, bot URL and ten-minute TTL', () => {
   assert.equal(first.expires_in, 600);
 });
 
-test('confirm succeeds only for a fresh pending token', async () => {
+test('confirm is idempotent for the same Telegram user on a fresh token', async () => {
   const rows = new Map([[TOKEN, pendingRow()]]);
   const store = tokenStore(rows);
   const profile = { telegramUserId: 424242, username: 'ivan_test' };
 
   assert.equal(await confirmLoginToken(TOKEN, profile, store), true);
-  assert.equal(await confirmLoginToken(TOKEN, profile, store), false);
+  assert.equal(await confirmLoginToken(TOKEN, profile, store), true);
   assert.equal(rows.get(TOKEN).telegram_user_id, '424242');
   assert.equal(rows.get(TOKEN).username, 'ivan_test');
+});
+
+test('confirm rejects another Telegram user and an already consumed token', async () => {
+  const rows = new Map([[TOKEN, pendingRow({ status: 'confirmed', telegram_user_id: '424242' })]]);
+  const store = tokenStore(rows);
+
+  assert.equal(await confirmLoginToken(TOKEN, { telegramUserId: 848400 }, store), false);
+  rows.get(TOKEN).status = 'consumed';
+  assert.equal(await confirmLoginToken(TOKEN, { telegramUserId: 424242 }, store), false);
 });
 
 test('confirm rejects an expired pending token', async () => {
@@ -186,6 +197,86 @@ test('polling confirms deep-link, greets plain start and commits offset', async 
   assert.equal(messages[0].payload.text, 'Вход подтверждён — вернитесь на сайт remontvision.ru');
   assert.match(messages[1].payload.text, /https:\/\/remontvision\.ru/);
   assert.ok(messages.every(call => call.payload.chat_id === 424242));
+});
+
+test('polling ignores group chats and invalid Telegram senders', async () => {
+  const calls = [];
+  const confirmations = [];
+  let updatesSent = false;
+  const invalidUpdates = [
+    telegramMessage(41, `/start auth_${TOKEN}`),
+    telegramMessage(42, `/start auth_${TOKEN}`),
+    telegramMessage(43, `/start auth_${TOKEN}`),
+    telegramMessage(44, `/start auth_${TOKEN}`),
+  ];
+  invalidUpdates[0].message.chat.type = 'group';
+  invalidUpdates[1].message.chat.id = 848400;
+  invalidUpdates[2].message.from.is_bot = true;
+  delete invalidUpdates[3].message.from;
+
+  const fetchImpl = async (url, options = {}) => {
+    const method = url.split('/').at(-1);
+    calls.push(method);
+    if (method === 'deleteWebhook') return telegramResponse(true);
+    if (method === 'sendMessage') return telegramResponse({ message_id: 1 });
+    if (method === 'getUpdates' && !updatesSent) {
+      updatesSent = true;
+      return telegramResponse(invalidUpdates);
+    }
+    if (method === 'getUpdates') {
+      assert.equal(JSON.parse(options.body).offset, 45);
+      await stopTelegramPolling();
+      return telegramResponse([]);
+    }
+    throw new Error(`unexpected method ${method}`);
+  };
+
+  await startTelegramPolling({
+    fetchImpl,
+    confirm: async () => {
+      confirmations.push(true);
+      return true;
+    },
+  });
+
+  assert.deepEqual(confirmations, []);
+  assert.equal(calls.includes('sendMessage'), false);
+});
+
+test('sendMessage failure is logged and does not repeat a confirmed update', async () => {
+  const delays = [];
+  const events = [];
+  let updatesSent = false;
+  const fetchImpl = async (url, options = {}) => {
+    const method = url.split('/').at(-1);
+    if (method === 'deleteWebhook') return telegramResponse(true);
+    if (method === 'sendMessage') throw new Error('send failed');
+    if (method === 'getUpdates' && !updatesSent) {
+      updatesSent = true;
+      return telegramResponse([telegramMessage(41, `/start auth_${TOKEN}`)]);
+    }
+    if (method === 'getUpdates') {
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.offset, 42);
+      await stopTelegramPolling();
+      return telegramResponse([]);
+    }
+    throw new Error(`unexpected method ${method}`);
+  };
+
+  await startTelegramPolling({
+    fetchImpl,
+    confirm: async () => true,
+    sleep: async ms => {
+      delays.push(ms);
+      await stopTelegramPolling();
+    },
+    logger: event => events.push(event),
+  });
+
+  assert.deepEqual(delays, []);
+  assert.equal(events[0].event, 'telegram_send_error');
+  assert.match(events[0].error, /send failed/);
 });
 
 test('polling logs a network error, waits five seconds and retries', async () => {

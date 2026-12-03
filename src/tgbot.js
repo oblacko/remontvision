@@ -62,14 +62,19 @@ export function startTelegramPolling({
           const message = update.message;
           const text = String(message?.text || '').trim();
           const start = text.match(/^\/start(?:@[A-Za-z0-9_]+)?(?:\s+(.*))?$/);
-          if (message?.chat?.id && start) {
+          const senderId = message?.from?.id;
+          const validSender = message?.chat?.type === 'private'
+            && Number.isSafeInteger(senderId) && senderId > 0
+            && senderId === message.chat.id
+            && message.from.is_bot !== true;
+          if (validSender && start) {
             const param = String(start[1] || '').trim();
             const auth = param.match(/^auth_([A-Za-z0-9_-]{32})$/);
             let answer;
             if (auth) {
               const confirmed = await confirm(auth[1], {
-                telegramUserId: message.from?.id,
-                username: message.from?.username || null,
+                telegramUserId: senderId,
+                username: message.from.username || null,
               });
               answer = confirmed
                 ? 'Вход подтверждён — вернитесь на сайт remontvision.ru'
@@ -77,7 +82,17 @@ export function startTelegramPolling({
             } else {
               answer = 'Здравствуйте! AI-редизайн интерьера и вход в сервис: https://remontvision.ru';
             }
-            await api('sendMessage', { chat_id: message.chat.id, text: answer });
+            try {
+              await api('sendMessage', { chat_id: message.chat.id, text: answer });
+            } catch (error) {
+              if (!running) throw error;
+              // Подтверждение уже в БД: update коммитим, повтор не должен писать «истекла».
+              logger({
+                event: 'telegram_send_error',
+                update_id: update.update_id,
+                error: String(error?.message || error).slice(0, 300),
+              });
+            }
           }
           // Следующий getUpdates подтверждает обработанный update: повторно его не получим.
           offset = Math.max(offset, Number(update.update_id) + 1);
