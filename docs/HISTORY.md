@@ -4,6 +4,18 @@
 
 Дата обновления: 2026-12-03. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
 
+## 2026-12-03 — вход через Telegram (Login Widget)
+
+Третий способ входа рядом с e-mail OTP и Яндексом — официальный Telegram Login Widget. Ветка `telegram-auth`.
+
+- **Как устроен:** виджет на фронте (`onauth`) → payload с `hash` → `POST /api/auth/telegram/verify` → проверка подписи → поиск/создание юзера → наша сессия (`rv_sid`). Redirect-flow и state-кука, как у Яндекса, не нужны: HMAC-подпись Telegram сама доказывает подлинность payload, replay ограничен свежестью `auth_date` (TTL 300 с, `TELEGRAM_AUTH_TTL_SEC`; «будущее» дальше 30 с отклоняется).
+- **Backend (`src/telegramauth.js`):** чистая `verifyTelegramAuth` — data-check-string из всех полей кроме `hash` (нескалярные значения отклоняются, а не исключаются — защита от malleability), `secret = sha256(bot_token)`, сравнение через `timingSafeEqual`; `completeTelegramLogin` — verify → `findIdentity('telegram', sub)` → иначе `createUser(null)` + signup-бонус 2 кредита → `addIdentity` → `startSession`; гонка первого входа закрыта перечитыванием identity после `addIdentity` (проигравший логинится в победивший аккаунт). Роуты в `src/server.js`: `GET /api/auth/telegram/config` (`{configured, bot_name}`, токен наружу не отдаётся) и `POST /api/auth/telegram/verify` (503 без конфига, consents до создания юзера, `recordAcceptances` + `applyReferral` как у Яндекса).
+- **Аккаунт без email:** виджет email не отдаёт, поэтому юзер создаётся с `users.email = NULL`, identity `provider='telegram'`; склейки с существующими аккаунтами по email нет — осознанное решение (отдельный аккаунт).
+- **Frontend:** `web/src/components/TelegramLoginButton.tsx` — официальный виджет (`telegram-widget.js`), `onauth` → POST verify; встроен в `Cabinet.tsx` и `Home.tsx` рядом с кнопкой Яндекса.
+- **Env:** `TELEGRAM_BOT_TOKEN` (секрет, в `.env.example` пустой), `TELEGRAM_BOT_NAME` (публичное имя бота для фронта), `TELEGRAM_AUTH_TTL_SEC=300`. Для прода: `TELEGRAM_BOT_TOKEN`/`TELEGRAM_BOT_NAME` в `.env` + `/setdomain` у @BotFather (без него виджет не отрисуется).
+- **Миграций БД нет** — таблица `auth_identities` уже универсальная (provider/sub).
+- **Тесты:** 13 unit (`test/telegramauth.test.js`: подпись, tampering, TTL, non-scalar, числовые id/auth_date, TTL-fallback), 6 integration (`test/integration/telegramauth.test.js`: config, создание юзера/identity/сессии, повторный вход, неверный hash → 401, без consents → 400, конкурентный первый вход → один аккаунт).
+
 ## 2026-12-03 — Google Tag Manager на всех страницах, кроме админки
 
 - **SSR-страницы** (`/styles`, `/gallery`, `/prompts`, `/articles`): сниппет GTM-N9MXD3RX из общего модуля `src/gtm.js` (`GTM_SNIPPET`) вставлен рядом со счётчиком Метрики в `src/stylepage.js`, `src/gallery.js`, `src/prompts.js`, `src/articles.js`.

@@ -76,6 +76,7 @@
 |---|---|---|
 | Регистрация/вход по e-mail OTP | Работает | `/api/auth/request-code` → `/api/auth/verify` |
 | Вход через Яндекс | Работает (если настроен) | `/api/auth/yandex/start` |
+| Вход через Telegram | Работает (если настроен) | `/api/auth/telegram/config` + `POST /api/auth/telegram/verify` |
 | Генерация по фото | Работает (live/mock) | `POST /api/rooms` → `GET /api/rooms/:id` |
 | Мульти-стиль до 10 пар | Работает | `items: [{style, concept}]` |
 | Библиотека 32 стилей | Работает | `/styles`, `/styles/:id`, `GET /api/styles` |

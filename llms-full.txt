@@ -1,6 +1,6 @@
 # Remontvision — full LLM context
 
-Generated: 2026-12-02T17:49:40.700Z
+Generated: 2026-12-03T10:20:36.389Z
 
 This file concatenates the project documentation for LLM ingestion.
 The canonical source is the repository; if this file is stale, read the linked files.
@@ -282,7 +282,7 @@ node --check src/openrouter.js
 | Глобальный image-слот | `src/imageslot.js`, `src/openrouter.js` |
 | Генерация/стадии | `src/jobs.js`, `src/openrouter.js` |
 | Анализ, RAL, подсказки | `src/analysis.js`, `src/architect.js`, `src/openrouter.js` |
-| API, auth, admin, share | `src/server.js`, `src/auth.js`, `src/oauth.js` |
+| API, auth, admin, share | `src/server.js`, `src/auth.js`, `src/oauth.js`, `src/telegramauth.js` |
 | SQL/данные | `src/db.js`, `migrations/` |
 | Подбор товаров (текущий) | `src/visionagent.js`, `src/catalogclient.js`, `catalog-service/` |
 | Legacy procurement (не подключён) | `src/procurement*.js` — не развивать, на удаление |
@@ -2607,11 +2607,29 @@ export const MAX_REFERENCES; // 4
 
 # История работ (что сделано)
 
-Дата обновления: 2026-12-02. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+Дата обновления: 2026-12-03. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+
+## 2026-12-03 — вход через Telegram (Login Widget)
+
+Третий способ входа рядом с e-mail OTP и Яндексом — официальный Telegram Login Widget. Ветка `telegram-auth`.
+
+- **Как устроен:** виджет на фронте (`onauth`) → payload с `hash` → `POST /api/auth/telegram/verify` → проверка подписи → поиск/создание юзера → наша сессия (`rv_sid`). Redirect-flow и state-кука, как у Яндекса, не нужны: HMAC-подпись Telegram сама доказывает подлинность payload, replay ограничен свежестью `auth_date` (TTL 300 с, `TELEGRAM_AUTH_TTL_SEC`; «будущее» дальше 30 с отклоняется).
+- **Backend (`src/telegramauth.js`):** чистая `verifyTelegramAuth` — data-check-string из всех полей кроме `hash` (нескалярные значения отклоняются, а не исключаются — защита от malleability), `secret = sha256(bot_token)`, сравнение через `timingSafeEqual`; `completeTelegramLogin` — verify → `findIdentity('telegram', sub)` → иначе `createUser(null)` + signup-бонус 2 кредита → `addIdentity` → `startSession`; гонка первого входа закрыта перечитыванием identity после `addIdentity` (проигравший логинится в победивший аккаунт). Роуты в `src/server.js`: `GET /api/auth/telegram/config` (`{configured, bot_name}`, токен наружу не отдаётся) и `POST /api/auth/telegram/verify` (503 без конфига, consents до создания юзера, `recordAcceptances` + `applyReferral` как у Яндекса).
+- **Аккаунт без email:** виджет email не отдаёт, поэтому юзер создаётся с `users.email = NULL`, identity `provider='telegram'`; склейки с существующими аккаунтами по email нет — осознанное решение (отдельный аккаунт).
+- **Frontend:** `web/src/components/TelegramLoginButton.tsx` — официальный виджет (`telegram-widget.js`), `onauth` → POST verify; встроен в `Cabinet.tsx` и `Home.tsx` рядом с кнопкой Яндекса.
+- **Env:** `TELEGRAM_BOT_TOKEN` (секрет, в `.env.example` пустой), `TELEGRAM_BOT_NAME` (публичное имя бота для фронта), `TELEGRAM_AUTH_TTL_SEC=300`. Для прода: `TELEGRAM_BOT_TOKEN`/`TELEGRAM_BOT_NAME` в `.env` + `/setdomain` у @BotFather (без него виджет не отрисуется).
+- **Миграций БД нет** — таблица `auth_identities` уже универсальная (provider/sub).
+- **Тесты:** 13 unit (`test/telegramauth.test.js`: подпись, tampering, TTL, non-scalar, числовые id/auth_date, TTL-fallback), 6 integration (`test/integration/telegramauth.test.js`: config, создание юзера/identity/сессии, повторный вход, неверный hash → 401, без consents → 400, конкурентный первый вход → один аккаунт).
+
+## 2026-12-03 — Google Tag Manager на всех страницах, кроме админки
+
+- **SSR-страницы** (`/styles`, `/gallery`, `/prompts`, `/articles`): сниппет GTM-N9MXD3RX из общего модуля `src/gtm.js` (`GTM_SNIPPET`) вставлен рядом со счётчиком Метрики в `src/stylepage.js`, `src/gallery.js`, `src/prompts.js`, `src/articles.js`.
+- **SPA** (`web/index.html`): тот же контейнер загружается с гардом `!location.pathname.startsWith('/admin')` — на страницах админки GTM не подключается (проверка при полной загрузке страницы).
+- Тест `test/gtm.test.js` фиксирует id контейнера и инициализацию dataLayer/gtag.
 
 ## 2026-12-02 — однопроходная базовая генерация (fastprompt)
 
-Базовый рендер переведён с многостадийного пайплайна на один проход. Ветка `fast-generation`, в прод не задеплоено.
+Базовый рендер переведён с многостадийного пайплайна на один проход. Ветка `fast-generation`, задеплоено в прод 2026-12-02 (merge `d0b8a10`, smoke PASS).
 
 - **Новый модуль `src/fastprompt.js`:** `buildFastPrompt({ style, styleDescription, roomType, keepFurniture, concept, styleRef, dimensions })` собирает промт ~1,7К символов из блоков TASK / ARCHITECTURE LOCK / (IMAGE 2 — STYLE REFERENCE) / STYLE / (CONCEPT) / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT. Правила — константы в коде; у типов комнат в `src/roomtypes.js` появилось поле `fast` (англ. однострочник).
 - **Base-рендер = один image-вызов** (`src/jobs.js`). Удалены вызовы repair scope, арт-директора, layout-плана, openings/bbox, кэша `room_analysis` и variability из base-пути. Модули `artdirector`/`layoutagent`/`openings`/`variety`/`roomanalysis`/`bboxprompt`/`promptconfig` остаются в репо, но генерацией не вызываются (арт-директор — только `/api/estimate-room`).
@@ -2619,6 +2637,21 @@ export const MAX_REFERENCES; // 4
 - **Удалено:** `buildPrompt`, `src/scaleplan.js`, 7 экспериментальных скриптов. `scripts/regression-prompts.mjs` строит 20 кейсов через `buildFastPrompt`; baseline перегенерирован (промты 1651–1749 символов).
 - **Метрики:** промт ~15,7К → ~1,7К символов; внешних вызовов на базовый рендер 5 → 1; ожидание результата p50 84 с → ~30–60 с ожидаемо (canary-замер отдельно).
 - **Финальное ревью:** выбранная концепция теперь попадает в CONCEPT, art ref получает текстовую роль IMAGE 2; генератор стайл-референсов больше не отправляет product refs. В админке legacy-правила и арт-директор помечены и заблокированы, активное поле `fast` редактируется; legacy-конфиги комнат получают backfill `fast` из defaults. Breakdown и паспорт читают пользовательские `meta.dimensions` как fallback после `room_dimensions_estimate`.
+
+## 2026-11-22 — блоки лендинга «Галерея» и «Стили» (REM-56)
+
+Реализация по техспеке REM-55 (брифы Growth REM-53, SEO REM-54). Два блока на лендинге + читающий эндпоинт + фикс CTA стилей. Без миграций, платежей и `.env`.
+
+- **Галерея (`#gallery`)** — заменяет `#examples`: курируемый слайдер «до/после» (`ExamplesCarousel`) + лента реальных рендеров (`GalleryRail`, только «после», бейдж «дизайн в ремонтвижн») + ссылка «Смотреть все примеры» → `/gallery` + ряд 6 ссылок на комнаты `/gallery/{slug}`.
+- **Стили (`#styles`)** — новый блок: 10 featured в слайдере (`StylesRail`, scroll-snap, стрелки) + плитка «Все 32 стиля» → `/styles`. CTA «Примерить» ставит `rv_prefill_style` и открывает генератор с выбранным стилем.
+- **`GET /api/gallery/featured`** (`src/galleryfeatured.js`, `src/server.js`) — курируемый список `FEATURED_RENDERS` (пуст до подтверждения G3), только `done` + `!is_private`; `rooms` — 6 комнат со slug с сервера. Без миграций.
+- **Фикс CTA `?style=`** (`src/stylepage.js`) — CTA со страниц `/styles/:key` ставит `localStorage.rv_prefill_style` (по `name`) и ведёт на `/`, выбор стиля не теряется (G4).
+- **Аналитика** — `block_view` (50%, 1/сессия), `style_click`, `style_apply`, `gallery_click {place,target,room,style,position}`, `generator_open {place, style_key?}`.
+- **Доступность/производительность** — роли `region`/`carousel`, `aria-label`, `focus-visible`, `prefers-reduced-motion`, `width/height`+`aspect-ratio`, `loading="lazy"`.
+
+**Остатки (решения за Директором/SEO/Growth):** (1) сырой-HTML SEO-оболочка (D3 — отдельное под-задание); (2) наполнение `FEATURED_RENDERS` 8 id с письменным разрешением — до этого лента галереи скрыта (G3); (3) вариант копирайта A/B (по умолчанию A, переключение флагом `copyVariant`).
+
+**Проверка** — `npm test` 513 pass/1 skip; интеграционные `styles` + `gallery-featured` 7/7; `web` lint 0 ошибок, build OK; `check-copy` чист.
 
 ## 2026-11-22 — SSR-страницы стилей отдают сгенерированные обложки (фикс разводки)
 
