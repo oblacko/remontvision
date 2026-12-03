@@ -352,6 +352,32 @@ export const q = {
     pool.query(`UPDATE oauth_states SET used_at = now()
                 WHERE state = $1 AND provider = $2 AND used_at IS NULL AND expires_at > now()
                 RETURNING *`, [state, provider]).then(r => r.rows[0] || null),
+  createTelegramLoginToken: (token, consents, browserHash) =>
+    pool.query(`INSERT INTO telegram_login_tokens (token, browser_hash, consents) VALUES ($1, $2, $3)`,
+      [token, browserHash, JSON.stringify(consents || {})]),
+  telegramLoginToken: token =>
+    pool.query('SELECT * FROM telegram_login_tokens WHERE token = $1', [token])
+      .then(r => r.rows[0] || null),
+  // Оба перехода атомарны: параллельные confirm/consume не могут выиграть дважды.
+  confirmTelegramLoginToken: async (token, telegramUserId, username) => {
+    const updated = await pool.query(`UPDATE telegram_login_tokens
+                SET status = 'confirmed', telegram_user_id = $2, username = $3, confirmed_at = now()
+                WHERE token = $1 AND status = 'pending'
+                  AND created_at > now() - interval '10 minutes'
+                RETURNING *`, [token, telegramUserId, username]);
+    if (updated.rows[0]) return updated.rows[0];
+    // Повтор delivery того же update не ошибка; consumed и чужой Telegram id не подтверждаем.
+    const existing = await pool.query(`SELECT * FROM telegram_login_tokens
+                WHERE token = $1 AND status = 'confirmed' AND telegram_user_id = $2
+                  AND created_at > now() - interval '10 minutes'`, [token, telegramUserId]);
+    return existing.rows[0] || null;
+  },
+  consumeTelegramLoginToken: token =>
+    pool.query(`UPDATE telegram_login_tokens
+                SET status = 'consumed', consumed_at = now()
+                WHERE token = $1 AND status = 'confirmed'
+                  AND created_at > now() - interval '10 minutes'
+                RETURNING telegram_user_id, username, consents`, [token]).then(r => r.rows[0] || null),
   createOtp: (email, codeHash, ttlMin) =>
     pool.query(`INSERT INTO otp_codes (email, code_hash, expires_at) VALUES ($1,$2, now() + ($3 || ' minutes')::interval)`,
       [email, codeHash, String(ttlMin)]),

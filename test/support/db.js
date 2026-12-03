@@ -42,6 +42,7 @@ export const MUTABLE_TABLES = [
   'otp_codes',
   'auth_identities',
   'oauth_states',
+  'telegram_login_tokens',
   'referral_codes',
   'referral_rewards',
   'rooms',

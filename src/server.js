@@ -11,10 +11,12 @@ import { startBalanceMonitor, getBalanceSnapshot } from './openrouterbalance.js'
 import { imageSlotStats } from './imageslot.js';
 import { listImageModels, MOCK_MODE, assertConfig, log, generateCleanupRender, snapAspect } from './openrouter.js';
 import { analyzeRoomBrief } from './artdirector.js';
-import { rateLimit } from './ratelimit.js';
+import { rateLimit, createRateLimit } from './ratelimit.js';
 import { requestCode, verifyCode, sessionUser, setSessionCookie, clearSessionCookie, logout } from './auth.js';
 import { startYandex, completeYandexLogin, appBaseUrl, yandexConfigured } from './oauth.js';
-import { telegramConfigured, telegramBotName, completeTelegramLogin } from './telegramauth.js';
+import { telegramConfigured, telegramBotName, completeTelegramLogin, loginTelegramUser } from './telegramauth.js';
+import { createLoginToken, consumeConfirmedToken, TELEGRAM_LOGIN_TTL_SEC } from './tglogin.js';
+import { startTelegramPolling, stopTelegramPolling } from './tgbot.js';
 import { getOrCreateCode, resolveCode, recordReferral, referralCookieValue, setReferralCookie, clearReferralCookie } from './referral.js';
 import { createPayment, syncPayment, createRefund, refundQuote, adjustCredits, yukassaConfigured, robokassaConfigured, paymentProvider } from './payments.js';
 import { verifyResult as verifyRobokassaResult } from './robokassa.js';
@@ -73,6 +75,8 @@ const PAYMENTS_ENABLED = String(process.env.PAYMENTS_ENABLED || 'false') === 'tr
 const APP_URL = (process.env.APP_URL || 'https://www.remontvision.ru').replace(/\/$/, '');
 const REFUNDS_ENABLED = String(process.env.REFUNDS_ENABLED || 'false') === 'true';
 const app = express();
+// Отдельно от общего auth-лимита: создание deep-link — 10 запросов в минуту на IP.
+const telegramLinkRateLimit = createRateLimit({ max: 10, windowMs: 60_000 });
 app.set('trust proxy', 1); // ровно один nginx перед приложением
 app.use(express.json({ limit: '1mb' }));
 // один canonical URL на документ: .html и слэш → чистый маршрут
@@ -559,6 +563,84 @@ app.get('/api/auth/yandex/callback', async (req, res) => {
 // и verify подписанного виджетом payload. Согласия — в том же запросе, state-кука не нужна.
 app.get('/api/auth/telegram/config', h(async (_req, res) => {
   res.json({ configured: telegramConfigured(), bot_name: telegramBotName() });
+}));
+
+const TELEGRAM_BROWSER_COOKIE = 'rv_tg_browser';
+
+function telegramBrowserSecret(req) {
+  const raw = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith(TELEGRAM_BROWSER_COOKIE + '='));
+  if (!raw) return '';
+  try {
+    return decodeURIComponent(raw.slice(TELEGRAM_BROWSER_COOKIE.length + 1));
+  } catch {
+    return '';
+  }
+}
+
+function telegramBrowserHash(secret) {
+  return crypto.createHash('sha256').update(secret).digest('hex');
+}
+
+function telegramBrowserMatches(req, row) {
+  const secret = telegramBrowserSecret(req);
+  if (!secret || typeof row?.browser_hash !== 'string' || !/^[0-9a-f]{64}$/.test(row.browser_hash)) return false;
+  const expected = Buffer.from(row.browser_hash, 'hex');
+  const actual = crypto.createHash('sha256').update(secret).digest();
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
+// Deep-link: согласия сохраняем до ухода в Telegram, а акцепты пишем после consume.
+app.post('/api/auth/telegram/link', telegramLinkRateLimit, h(async (req, res) => {
+  if (!telegramConfigured()) {
+    res.status(503).json({ error: 'Вход через Telegram пока не настроен' });
+    return;
+  }
+  requireConsents(req.body?.consents);
+  const link = createLoginToken();
+  const browserSecret = crypto.randomBytes(24).toString('base64url');
+  await q.createTelegramLoginToken(link.token, req.body.consents, telegramBrowserHash(browserSecret));
+  const secure = APP_URL.startsWith('https') || req.secure ? '; Secure' : '';
+  res.append('Set-Cookie', `${TELEGRAM_BROWSER_COOKIE}=${encodeURIComponent(browserSecret)}; Path=/api/auth/telegram; HttpOnly; SameSite=Strict; Max-Age=${link.expires_in}${secure}`);
+  res.json(link);
+}));
+
+app.get('/api/auth/telegram/link/:token', h(async (req, res) => {
+  const token = String(req.params.token || '');
+  const row = await q.telegramLoginToken(token);
+  if (!row) {
+    res.status(410).json({ error: 'Ссылка входа истекла' });
+    return;
+  }
+  // Login CSRF: подтвердить в Telegram может другой человек, но сессию получит только инициатор.
+  if (!telegramBrowserMatches(req, row)) {
+    res.status(403).json({ error: 'Откройте ссылку входа в том же браузере' });
+    return;
+  }
+  const createdAt = new Date(row.created_at).getTime();
+  if (row.status === 'pending' && createdAt > Date.now() - TELEGRAM_LOGIN_TTL_SEC * 1000) {
+    res.json({ status: 'pending' });
+    return;
+  }
+
+  // UPDATE confirmed → consumed допускает только одного победителя даже при гонке poll'ов.
+  const login = await consumeConfirmedToken(token);
+  if (!login) {
+    res.status(410).json({ error: 'Ссылка входа истекла' });
+    return;
+  }
+  const { user, isNew } = await loginTelegramUser({
+    sub: String(login.telegramUserId),
+    req,
+    res,
+  });
+  await recordAcceptances({
+    userId: user.id,
+    context: isNew ? 'signup' : 'login',
+    req,
+    documents: ['offer', 'privacy', 'cross_border'].filter(document => login.consents?.[document] === true),
+  });
+  if (isNew) await applyReferral(user.id, req, res);
+  res.json({ status: 'ok', is_new: Boolean(isNew) });
 }));
 
 app.post('/api/auth/telegram/verify', rateLimit, h(async (req, res) => {
@@ -3078,12 +3160,23 @@ async function main() {
     log({ event: 'config_warning', error: String(e.message || e).slice(0, 300) });
   }
   if (!ADMIN_KEY) console.log('[warn] ADMIN_KEY не задан — админка каталога открыта не будет');
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     log({ event: 'listen', port: PORT, mock: MOCK_MODE, payments_enabled: PAYMENTS_ENABLED });
     startWorker();
     startSearchWorker();
     startBalanceMonitor();
+    if (telegramConfigured()) startTelegramPolling();
   });
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    stopTelegramPolling(); // abort текущего long-poll, без новых запросов к Telegram
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
 // Экспорт приложения для интеграционных тестов (test/support/app.js).

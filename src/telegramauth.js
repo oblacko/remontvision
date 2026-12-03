@@ -85,21 +85,13 @@ export function verifyTelegramAuth(payload, { token, maxAgeSec = 300, now = Date
   return { ok: true, sub: String(id), profile };
 }
 
-// Вход/регистрация по проверенному payload. Куку сессии ставит startSession.
-// Возвращает данные для записи согласий и рефералки — их вызывает роут.
-export async function completeTelegramLogin({ payload, consents, req, res }) {
-  const check = verifyTelegramAuth(payload, { token: BOT_TOKEN, maxAgeSec: MAX_AGE_SEC });
-  if (!check.ok) {
-    log({ event: 'telegram_verify_failed', reason: check.error });
-    const e = new Error('Не удалось войти через Telegram');
-    e.status = 401;
-    throw e;
-  }
-
+// Общий вход для HMAC-виджета и deep-link: оба пути уже проверили Telegram id.
+// Куку сессии ставит startSession, согласия и рефералку применяет роут.
+export async function loginTelegramUser({ sub, req, res }) {
   // 1) уже привязанный аккаунт → 2) новый пользователь (email у Telegram нет).
-  // Склейки по email, как у Яндекса, здесь нет — виджет email не отдаёт.
+  // Склейки по email, как у Яндекса, здесь нет — Telegram email не отдаёт.
   let user = null;
-  const identity = await q.findIdentity('telegram', check.sub);
+  const identity = await q.findIdentity('telegram', sub);
   if (identity) {
     user = { id: identity.user_id, email: identity.user_email };
   }
@@ -110,7 +102,7 @@ export async function completeTelegramLogin({ payload, consents, req, res }) {
     log({ event: 'user_created', provider: 'telegram', user_id: user.id });
     await grantCredits(user.id, 2, 'signup_bonus'); // как при e-mail-регистрации
   }
-  await q.addIdentity(user.id, 'telegram', check.sub, null);
+  await q.addIdentity(user.id, 'telegram', sub, null);
   if (isNew) {
     // Гонка первого входа: два параллельных запроса оба не находят identity,
     // оба создают юзера + бонус, а UNIQUE(provider, provider_sub) пропускает
@@ -119,7 +111,7 @@ export async function completeTelegramLogin({ payload, consents, req, res }) {
     // сессии вели в один аккаунт. Свой свежий юзер остаётся без identity
     // (orphan), его signup_bonus сознательно не возвращаем: случай редкий,
     // компенсация дороже потерянных 2 кредитов.
-    const bound = await q.findIdentity('telegram', check.sub);
+    const bound = await q.findIdentity('telegram', sub);
     if (bound && bound.user_id !== user.id) {
       user = { id: bound.user_id, email: bound.user_email };
       isNew = false;
@@ -127,5 +119,18 @@ export async function completeTelegramLogin({ payload, consents, req, res }) {
   }
   await startSession(user, req, res);
   log({ event: 'login', provider: 'telegram', user_id: user.id, is_new: isNew });
-  return { user, isNew, consents: consents || {} };
+  return { user, isNew };
+}
+
+// Вход/регистрация по проверенному payload виджета.
+export async function completeTelegramLogin({ payload, consents, req, res }) {
+  const check = verifyTelegramAuth(payload, { token: BOT_TOKEN, maxAgeSec: MAX_AGE_SEC });
+  if (!check.ok) {
+    log({ event: 'telegram_verify_failed', reason: check.error });
+    const e = new Error('Не удалось войти через Telegram');
+    e.status = 401;
+    throw e;
+  }
+  const result = await loginTelegramUser({ sub: check.sub, req, res });
+  return { ...result, consents: consents || {} };
 }

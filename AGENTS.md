@@ -81,7 +81,7 @@ node --check src/openrouter.js
 | Глобальный image-слот | `src/imageslot.js`, `src/openrouter.js` |
 | Генерация/стадии | `src/jobs.js`, `src/openrouter.js` |
 | Анализ, RAL, подсказки | `src/analysis.js`, `src/architect.js`, `src/openrouter.js` |
-| API, auth, admin, share | `src/server.js`, `src/auth.js`, `src/oauth.js`, `src/telegramauth.js` |
+| API, auth, admin, share | `src/server.js`, `src/auth.js`, `src/oauth.js`, `src/telegramauth.js`, `src/tglogin.js`, `src/tgbot.js` |
 | SQL/данные | `src/db.js`, `migrations/` |
 | Подбор товаров (текущий) | `src/visionagent.js`, `src/catalogclient.js`, `catalog-service/` |
 | Legacy procurement (не подключён) | `src/procurement*.js` — не развивать, на удаление |
