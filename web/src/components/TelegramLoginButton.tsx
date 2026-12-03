@@ -72,6 +72,7 @@ export function TelegramLoginButton({ consents, disabled = false, onSuccess, onE
   useEffect(() => {
     if (!active) return
     let alive = true
+    let timer: ReturnType<typeof setTimeout> | undefined
     const startedAt = Date.now()
     const timeoutMs = active.expiresInSec * 1000
 
@@ -95,8 +96,16 @@ export function TelegramLoginButton({ consents, disabled = false, onSuccess, onE
       } catch { /* сеть недоступна — продолжаем до таймаута */ }
     }
 
-    const interval = setInterval(() => { void tick() }, POLL_INTERVAL_MS)
-    return () => { alive = false; clearInterval(interval) }
+    // Single-flight: следующий тик планируем только после завершения предыдущего.
+    // Иначе при ответе дольше 2 с запросы перекрываются и гонятся за consume токена:
+    // один получает ok, второй — 410 и перетирает успех ошибкой «ссылка истекла».
+    const loop = async () => {
+      await tick()
+      // finish (ok/ошибка/таймаут) снимает alive — новый тик не планируем.
+      if (alive) timer = setTimeout(() => { void loop() }, POLL_INTERVAL_MS)
+    }
+    timer = setTimeout(() => { void loop() }, POLL_INTERVAL_MS)
+    return () => { alive = false; clearTimeout(timer) }
   }, [active])
 
   // Повторный клик во время запроса/ожидания игнорируем: ссылка уже создана, опрос идёт.
