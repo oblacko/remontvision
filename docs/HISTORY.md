@@ -4,6 +4,10 @@
 
 Дата обновления: 2026-12-03. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
 
+## 2026-12-03 — hotfix: api.telegram.org через рабочий IPv4
+
+У хостера VPS недоступна часть IP Telegram (149.154.166.110) и битый IPv6, а DNS ротирует адреса — polling бота вис по таймауту (`telegram_polling_error: fetch failed`). Фикс: `extra_hosts: api.telegram.org → 149.154.167.220` в `docker-compose.yml` (app). После применения ошибок polling нет, API Telegram отвечает из контейнера.
+
 ## 2026-12-03 — вход через Telegram: deep-link через бота вместо Login Widget
 
 Виджет Telegram Login заменён на deep-link вход через бота. Ветка `tg-deeplink`.
