@@ -14,8 +14,10 @@ import { startSession } from './auth.js';
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const BOT_NAME = process.env.TELEGRAM_BOT_NAME || '';
 // Сколько секунд payload считается свежим. Переиспользование перехваченного
-// payload возможно только внутри этого окна.
-const MAX_AGE_SEC = Number(process.env.TELEGRAM_AUTH_TTL_SEC || 300);
+// payload возможно только внутри этого окна. Невалидный env (NaN/отрицательный)
+// не должен молча отключать проверку — откатываемся на дефолт.
+const envTtl = Number(process.env.TELEGRAM_AUTH_TTL_SEC || 300);
+const MAX_AGE_SEC = Number.isFinite(envTtl) && envTtl >= 0 ? envTtl : 300;
 // Допуск на расхождение часов сервера и Telegram для auth_date «из будущего».
 const FUTURE_SKEW_SEC = 30;
 
@@ -32,6 +34,8 @@ export function telegramBotName() {
 // чтобы unit-тесты не зависели от env и часов.
 // Возвращает { ok: true, sub, profile } | { ok: false, error }.
 export function verifyTelegramAuth(payload, { token, maxAgeSec = 300, now = Date.now() } = {}) {
+  // NaN/отрицательный TTL отключил бы проверку давности (сравнения с NaN всегда false).
+  const ttl = Number.isFinite(maxAgeSec) && maxAgeSec >= 0 ? maxAgeSec : 300;
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return { ok: false, error: 'no_payload' };
   }
@@ -45,15 +49,22 @@ export function verifyTelegramAuth(payload, { token, maxAgeSec = 300, now = Date
   const authDate = Number(payload.auth_date);
   if (!Number.isFinite(authDate)) return { ok: false, error: 'no_auth_date' };
   const nowSec = Math.floor(now / 1000);
-  if (nowSec - authDate > maxAgeSec || authDate - nowSec > FUTURE_SKEW_SEC) {
+  if (nowSec - authDate > ttl || authDate - nowSec > FUTURE_SKEW_SEC) {
     return { ok: false, error: 'stale_auth_date' };
   }
 
-  // data-check-string: все поля, кроме hash, отсортированные по ключу, через \n.
-  // В подпись идут только скаляры: id/auth_date фронт может прислать числами.
+  // По спецификации виджета подписываются ВСЕ поля кроме hash. Нестроковые и
+  // нечисловые значения (объекты, массивы, null, boolean) отклоняем, а не
+  // исключаем из check-string — иначе подписанный payload можно «дополнить»
+  // полем, которое HMAC не заметит (malleability). id/auth_date фронт может
+  // прислать числами — числа допустимы.
+  for (const k of Object.keys(payload)) {
+    if (k === 'hash') continue;
+    const t = typeof payload[k];
+    if (t !== 'string' && t !== 'number') return { ok: false, error: 'bad_field_type' };
+  }
   const dataCheck = Object.keys(payload)
     .filter(k => k !== 'hash')
-    .filter(k => typeof payload[k] === 'string' || typeof payload[k] === 'number')
     .sort()
     .map(k => `${k}=${payload[k]}`)
     .join('\n');
@@ -100,6 +111,20 @@ export async function completeTelegramLogin({ payload, consents, req, res }) {
     await grantCredits(user.id, 2, 'signup_bonus'); // как при e-mail-регистрации
   }
   await q.addIdentity(user.id, 'telegram', check.sub, null);
+  if (isNew) {
+    // Гонка первого входа: два параллельных запроса оба не находят identity,
+    // оба создают юзера + бонус, а UNIQUE(provider, provider_sub) пропускает
+    // только одну привязку (ON CONFLICT DO NOTHING скрывает проигрыш).
+    // Перечитываем: если победил другой юзер — логиним в НЕГО, чтобы обе
+    // сессии вели в один аккаунт. Свой свежий юзер остаётся без identity
+    // (orphan), его signup_bonus сознательно не возвращаем: случай редкий,
+    // компенсация дороже потерянных 2 кредитов.
+    const bound = await q.findIdentity('telegram', check.sub);
+    if (bound && bound.user_id !== user.id) {
+      user = { id: bound.user_id, email: bound.user_email };
+      isNew = false;
+    }
+  }
   await startSession(user, req, res);
   log({ event: 'login', provider: 'telegram', user_id: user.id, is_new: isNew });
   return { user, isNew, consents: consents || {} };

@@ -99,6 +99,27 @@ test('non-scalar id is rejected', () => {
   assert.equal(res.ok, false);
 });
 
+test('non-scalar field values are rejected, not skipped', () => {
+  // По спецификации подписываются ВСЕ поля кроме hash: нестроковые значения
+  // нельзя молча исключать из check-string — иначе подписанный payload можно
+  // «дополнить» полем, которое HMAC не заметит.
+  for (const value of [null, true, false, ['x'], { a: 1 }]) {
+    const payload = { ...validPayload(), extra: value };
+    const res = verifyTelegramAuth(payload, { token: TOKEN, now: NOW });
+    assert.equal(res.ok, false, `value: ${JSON.stringify(value)}`);
+    assert.equal(res.error, 'bad_field_type');
+  }
+});
+
+test('invalid maxAgeSec falls back to the default ttl', () => {
+  // NaN/отрицательный TTL не должен отключать проверку давности.
+  const stale = validPayload({ auth_date: NOW_SEC - 301 });
+  assert.equal(verifyTelegramAuth(stale, { token: TOKEN, maxAgeSec: NaN, now: NOW }).ok, false);
+  assert.equal(verifyTelegramAuth(stale, { token: TOKEN, maxAgeSec: -5, now: NOW }).ok, false);
+  const fresh = validPayload({ auth_date: NOW_SEC - 299 });
+  assert.equal(verifyTelegramAuth(fresh, { token: TOKEN, maxAgeSec: NaN, now: NOW }).ok, true);
+});
+
 test('extra fields participate in the signature', () => {
   // Лишнее поле, подписанное ботом, — ок.
   const signed = validPayload({ extra_field: 'bonus' });

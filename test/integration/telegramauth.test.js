@@ -2,8 +2,8 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createTestApp, closeTestApp } from '../support/app.js';
-import { api } from '../support/helpers.js';
-import { q } from '../../src/db.js';
+import { api, sha256Hex } from '../support/helpers.js';
+import { q, pool } from '../../src/db.js';
 
 // Env — до динамического import src/server.js в createTestApp: модуль telegramauth
 // читает TELEGRAM_* при загрузке. Токен тестовый, не настоящий бот.
@@ -97,11 +97,50 @@ test('verify with a wrong hash returns 401', async () => {
   assert.equal(await q.findIdentity('telegram', '424242'), null);
 });
 
-test('verify without consents returns 400', async () => {
+test('verify without consents returns 400 and creates nothing', async () => {
   const app = await createTestApp();
   const res = await api(app.url, '/api/auth/telegram/verify', {
     method: 'POST',
     body: { payload: tgPayload(), consents: { offer: true } },
   });
   assert.equal(res.status, 400);
+  // Ни сессии, ни юзера, ни identity: согласия проверяются до логина.
+  assert.deepEqual(res.headers.getSetCookie?.() || [], []);
+  assert.equal(await q.findIdentity('telegram', '424242'), null);
+  const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM users');
+  assert.equal(rows[0].n, 0);
+});
+
+// Гонка первого входа: оба запроса могут не найти identity и создать по юзеру.
+// Итог обязан быть один: identity привязана к одному аккаунту, и обе сессии
+// ведут в него (проигравший перечитывает identity после addIdentity).
+test('concurrent first logins end up in one account', async () => {
+  const app = await createTestApp();
+  const payload = tgPayload({ id: 777000 });
+  const [r1, r2] = await Promise.all([
+    api(app.url, '/api/auth/telegram/verify', { method: 'POST', body: { payload, consents: CONSENTS } }),
+    api(app.url, '/api/auth/telegram/verify', { method: 'POST', body: { payload, consents: CONSENTS } }),
+  ]);
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+
+  const identity = await q.findIdentity('telegram', '777000');
+  assert.ok(identity);
+  const sessionUserId = async res => {
+    const cookie = String((res.headers.getSetCookie?.() || [])[0]).split(';')[0];
+    const sess = await q.findSession(sha256Hex(decodeURIComponent(cookie.split('=')[1])));
+    return sess?.user_id;
+  };
+  // Обе сессии указывают на аккаунт из identity.
+  assert.equal(await sessionUserId(r1), identity.user_id);
+  assert.equal(await sessionUserId(r2), identity.user_id);
+  // На итоговом аккаунте ровно один signup_bonus.
+  assert.equal(await q.creditBalance(identity.user_id), 2);
+  // Повторный вход попадает в тот же аккаунт.
+  const again = await api(app.url, '/api/auth/telegram/verify', {
+    method: 'POST',
+    body: { payload: tgPayload({ id: 777000 }), consents: CONSENTS },
+  });
+  assert.equal(again.json.is_new, false);
+  assert.equal(await sessionUserId(again), identity.user_id);
 });
