@@ -4,6 +4,7 @@
 // чтобы не плодить тонкие дубли.
 
 import { roomSeo, pluralRu, GALLERY_NOINDEX_ROOMS } from './roomseo.js';
+import { GTM_SNIPPET } from './gtm.js';
 
 export const GALLERY_PAGE_SIZE = 24;
 
@@ -139,6 +140,7 @@ ${pager}
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
 ${METRIKA_COUNTER}
+${GTM_SNIPPET}
 </body>
 </html>`;
 }

@@ -11,6 +11,7 @@ import path from 'node:path';
 import { styleSeoByKey, STYLE_FAMILY_ORDER, CONFUSIONS } from './styleseo.js';
 import { styleById } from './designdata.js';
 import { styleContentByKey, STYLE_CTA } from './stylecontent.js';
+import { GTM_SNIPPET } from './gtm.js';
 
 const DEFAULT_BASE_URL = 'https://www.remontvision.ru';
 
@@ -234,6 +235,7 @@ ${groups}
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
 ${METRIKA_COUNTER}
+${GTM_SNIPPET}
 </body>
 </html>`;
 }
@@ -396,6 +398,7 @@ ${roomLinks}
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
 ${METRIKA_COUNTER}
+${GTM_SNIPPET}
 <script>ym(114132104,'reachGoal','style_view',{key:'${esc(key)}',tier:${card.tier ?? 0},source:(new URLSearchParams(location.search).get('from')||'direct')});</script>
 </body>
 </html>`;

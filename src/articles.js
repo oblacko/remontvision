@@ -12,6 +12,7 @@ import { roomTypeByName } from './roomtypes.js';
 import { PRICE_TIER_META, normalizeTier } from './pricing.js';
 import { roomSeo, GALLERY_NOINDEX_ROOMS } from './roomseo.js';
 import { styleKeyByName } from './styleseo.js';
+import { GTM_SNIPPET } from './gtm.js';
 
 const ARTICLE_MODEL = process.env.ARTICLE_MODEL || 'deepseek/deepseek-v4.1-flash-1017';
 const MIME_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
@@ -743,6 +744,7 @@ ${body.conclusion ? `<p>${esc(body.conclusion)}</p>` : ''}
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
 ${METRIKA_COUNTER}
+${GTM_SNIPPET}
 </body>
 </html>`;
 }
@@ -852,6 +854,7 @@ ${list}
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
 ${METRIKA_COUNTER}
+${GTM_SNIPPET}
 </body>
 </html>`;
 }

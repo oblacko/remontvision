@@ -2,11 +2,17 @@
 
 # История работ (что сделано)
 
-Дата обновления: 2026-12-02. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+Дата обновления: 2026-12-03. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+
+## 2026-12-03 — Google Tag Manager на всех страницах, кроме админки
+
+- **SSR-страницы** (`/styles`, `/gallery`, `/prompts`, `/articles`): сниппет GTM-N9MXD3RX из общего модуля `src/gtm.js` (`GTM_SNIPPET`) вставлен рядом со счётчиком Метрики в `src/stylepage.js`, `src/gallery.js`, `src/prompts.js`, `src/articles.js`.
+- **SPA** (`web/index.html`): тот же контейнер загружается с гардом `!location.pathname.startsWith('/admin')` — на страницах админки GTM не подключается (проверка при полной загрузке страницы).
+- Тест `test/gtm.test.js` фиксирует id контейнера и инициализацию dataLayer/gtag.
 
 ## 2026-12-02 — однопроходная базовая генерация (fastprompt)
 
-Базовый рендер переведён с многостадийного пайплайна на один проход. Ветка `fast-generation`, в прод не задеплоено.
+Базовый рендер переведён с многостадийного пайплайна на один проход. Ветка `fast-generation`, задеплоено в прод 2026-12-02 (merge `d0b8a10`, smoke PASS).
 
 - **Новый модуль `src/fastprompt.js`:** `buildFastPrompt({ style, styleDescription, roomType, keepFurniture, concept, styleRef, dimensions })` собирает промт ~1,7К символов из блоков TASK / ARCHITECTURE LOCK / (IMAGE 2 — STYLE REFERENCE) / STYLE / (CONCEPT) / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT. Правила — константы в коде; у типов комнат в `src/roomtypes.js` появилось поле `fast` (англ. однострочник).
 - **Base-рендер = один image-вызов** (`src/jobs.js`). Удалены вызовы repair scope, арт-директора, layout-плана, openings/bbox, кэша `room_analysis` и variability из base-пути. Модули `artdirector`/`layoutagent`/`openings`/`variety`/`roomanalysis`/`bboxprompt`/`promptconfig` остаются в репо, но генерацией не вызываются (арт-директор — только `/api/estimate-room`).

@@ -3,6 +3,8 @@
 // «промт для дизайна интерьера нейросетью»; каждый промт отдаём вместе
 // со ссылкой на статью-результат (перелинковка, польза, E-E-A-T).
 
+import { GTM_SNIPPET } from './gtm.js';
+
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
 ));
@@ -122,6 +124,7 @@ ${promptBlocks || empty}
 </main>
 <footer>© ремонтвижн · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
 ${METRIKA_COUNTER}
+${GTM_SNIPPET}
 </body>
 </html>`;
 }
