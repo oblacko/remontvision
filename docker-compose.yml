@@ -32,6 +32,11 @@ services:
     env_file: .env
     environment:
       RV_DATABASE_URL: postgres://remont:${DB_PASSWORD:-remont}@db:5432/remontvision
+    # У хостера недоступна часть IP Telegram (149.154.166.110) и битый IPv6:
+    # DNS api.telegram.org ротирует адреса, и polling бота зависал по таймауту.
+    # Пинним рабочий IPv4 (проверено TCP+TLS с хоста 2026-12-03).
+    extra_hosts:
+      - "api.telegram.org:149.154.167.220"
     depends_on:
       db:
         condition: service_healthy
