@@ -8,7 +8,7 @@ import { TelegramLoginButton } from '@/components/TelegramLoginButton'
 import { goal } from '@/lib/analytics'
 import '../App.css'
 
-type Me = { email: string; balance: number }
+type Me = { email: string | null; balance: number }
 // Согласие действием (вариант A): чекбоксов нет, флаги уходят при клике по кнопке.
 const CONSENTS = { offer: true, privacy: true, cross_border: true }
 type GenRow = {

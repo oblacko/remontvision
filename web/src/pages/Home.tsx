@@ -14,7 +14,7 @@ import { goal, type GeneratorPlace } from '@/lib/analytics'
 const site = 'https://www.remontvision.ru'
 const navItems = [['Галерея', '#gallery', 'gallery'], ['Стили', '#styles', 'styles'], ['Что вы получите', '#result', 'result'], ['Как работает', '#how', 'how'], ['Цены', '#prices', 'prices']] as const
 
-type Me = { email: string; balance: number }
+type Me = { email: string | null; balance: number }
 type PublicPack = { id: string; title: string; credits: number; price_kopecks: number }
 const defaultPacks: PublicPack[] = [
   { id: 'room', title: 'Одна комната', credits: 10, price_kopecks: 39900 },

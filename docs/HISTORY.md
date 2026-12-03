@@ -13,7 +13,7 @@
 - **Аккаунт без email:** виджет email не отдаёт, поэтому юзер создаётся с `users.email = NULL`, identity `provider='telegram'`; склейки с существующими аккаунтами по email нет — осознанное решение (отдельный аккаунт).
 - **Frontend:** `web/src/components/TelegramLoginButton.tsx` — официальный виджет (`telegram-widget.js`), `onauth` → POST verify; встроен в `Cabinet.tsx` и `Home.tsx` рядом с кнопкой Яндекса.
 - **Env:** `TELEGRAM_BOT_TOKEN` (секрет, в `.env.example` пустой), `TELEGRAM_BOT_NAME` (публичное имя бота для фронта), `TELEGRAM_AUTH_TTL_SEC=300`. Для прода: `TELEGRAM_BOT_TOKEN`/`TELEGRAM_BOT_NAME` в `.env` + `/setdomain` у @BotFather (без него виджет не отрисуется).
-- **Миграций БД нет** — таблица `identities` уже универсальная (provider/sub).
+- **Миграций БД нет** — таблица `auth_identities` уже универсальная (provider/sub).
 - **Тесты:** 13 unit (`test/telegramauth.test.js`: подпись, tampering, TTL, non-scalar, числовые id/auth_date, TTL-fallback), 6 integration (`test/integration/telegramauth.test.js`: config, создание юзера/identity/сессии, повторный вход, неверный hash → 401, без consents → 400, конкурентный первый вход → один аккаунт).
 
 ## 2026-12-03 — Google Tag Manager на всех страницах, кроме админки
