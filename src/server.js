@@ -14,6 +14,7 @@ import { analyzeRoomBrief } from './artdirector.js';
 import { rateLimit } from './ratelimit.js';
 import { requestCode, verifyCode, sessionUser, setSessionCookie, clearSessionCookie, logout } from './auth.js';
 import { startYandex, completeYandexLogin, appBaseUrl, yandexConfigured } from './oauth.js';
+import { telegramConfigured, telegramBotName, completeTelegramLogin } from './telegramauth.js';
 import { getOrCreateCode, resolveCode, recordReferral, referralCookieValue, setReferralCookie, clearReferralCookie } from './referral.js';
 import { createPayment, syncPayment, createRefund, refundQuote, adjustCredits, yukassaConfigured, robokassaConfigured, paymentProvider } from './payments.js';
 import { verifyResult as verifyRobokassaResult } from './robokassa.js';
@@ -553,6 +554,34 @@ app.get('/api/auth/yandex/callback', async (req, res) => {
     res.redirect(302, target.toString());
   }
 });
+
+// Telegram Login Widget: конфиг для фронта (публичное имя бота, токен не отдаём)
+// и verify подписанного виджетом payload. Согласия — в том же запросе, state-кука не нужна.
+app.get('/api/auth/telegram/config', h(async (_req, res) => {
+  res.json({ configured: telegramConfigured(), bot_name: telegramBotName() });
+}));
+
+app.post('/api/auth/telegram/verify', rateLimit, h(async (req, res) => {
+  if (!telegramConfigured()) {
+    res.status(503).json({ error: 'Вход через Telegram пока не настроен' });
+    return;
+  }
+  requireConsents(req.body?.consents);
+  const { user, isNew } = await completeTelegramLogin({
+    payload: req.body?.payload,
+    consents: req.body?.consents,
+    req,
+    res,
+  });
+  await recordAcceptances({
+    userId: user.id,
+    context: isNew ? 'signup' : 'login',
+    req,
+    documents: ['offer', 'privacy', 'cross_border'],
+  });
+  if (isNew) await applyReferral(user.id, req, res);
+  res.json({ ok: true, is_new: Boolean(isNew) });
+}));
 
 app.get('/api/me', h(async (req, res) => {
   if (!req.user) return res.json(null);
