@@ -1,6 +1,6 @@
 # Remontvision — full LLM context
 
-Generated: 2026-12-03T10:20:36.389Z
+Generated: 2026-12-03T13:04:22.813Z
 
 This file concatenates the project documentation for LLM ingestion.
 The canonical source is the repository; if this file is stale, read the linked files.
@@ -282,7 +282,7 @@ node --check src/openrouter.js
 | Глобальный image-слот | `src/imageslot.js`, `src/openrouter.js` |
 | Генерация/стадии | `src/jobs.js`, `src/openrouter.js` |
 | Анализ, RAL, подсказки | `src/analysis.js`, `src/architect.js`, `src/openrouter.js` |
-| API, auth, admin, share | `src/server.js`, `src/auth.js`, `src/oauth.js`, `src/telegramauth.js` |
+| API, auth, admin, share | `src/server.js`, `src/auth.js`, `src/oauth.js`, `src/telegramauth.js`, `src/tglogin.js`, `src/tgbot.js` |
 | SQL/данные | `src/db.js`, `migrations/` |
 | Подбор товаров (текущий) | `src/visionagent.js`, `src/catalogclient.js`, `catalog-service/` |
 | Legacy procurement (не подключён) | `src/procurement*.js` — не развивать, на удаление |
@@ -2608,6 +2608,19 @@ export const MAX_REFERENCES; // 4
 # История работ (что сделано)
 
 Дата обновления: 2026-12-03. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+
+## 2026-12-03 — вход через Telegram: deep-link через бота вместо Login Widget
+
+Виджет Telegram Login заменён на deep-link вход через бота. Ветка `tg-deeplink`.
+
+- **Почему заменили виджет:** виджет открывает подтверждение входа внутри Telegram Web/iframe и не выполнял ключевое требование — «кнопка входа должна открывать приложение Telegram». Плюс виджет требует `/setdomain` у @BotFather и грузит внешний `telegram-widget.js` на наших страницах.
+- **Как устроен flow:** своя кнопка «Войти через Telegram» (`web/src/components/TelegramLoginButton.tsx`, визуально как кнопка Яндекса) → `POST /api/auth/telegram/link` с consents → `{ token, url, expires_in }`, где `url = https://t.me/<bot>?start=auth_<token>` → мобильный клиент уходит `location.href` (t.me сам открывает приложение), десктоп — `window.open` в новую вкладку (синхронно в клике ради Safari; при popup-blocked — кликабельная ссылка «Открыть Telegram», поллинг продолжает работать) → бот (`src/tgbot.js`, long polling `getUpdates` в том же app-процессе) видит `/start auth_<token>` и подтверждает токен → фронт поллит `GET /api/auth/telegram/link/:token` каждые 2 с до `expires_in` (600 с) → при `ok` сессия `rv_sid` уже создана тем же ответом.
+- **Backend:** `src/tglogin.js` (генерация токена 24 байта base64url = 32 символа, TTL 600 с, confirm/consume через атомарные `UPDATE ... WHERE status=... RETURNING`), `src/tgbot.js` (`deleteWebhook` → цикл `getUpdates(timeout=30)`, offset коммитится после обработки, backoff 5 с при ошибках, `stopTelegramPolling` через `AbortController`, graceful stop по SIGTERM/SIGINT; рассчитан на один инстанс). Роуты в `src/server.js`: POST link (rate limit 10/мин/IP, проверка трёх consents до создания токена) и GET link/:token (pending → `{status:'pending'}`, confirmed → consume + login, consumed/unknown/expired → 410).
+- **Безопасность:** токены одноразовые (pending → confirmed → consumed, повторный GET → 410, одна сессия/один бонус при параллельных GET); токен привязан к браузеру — независимый browser-secret в HttpOnly-cookie `rv_tg_browser` (`SameSite=Strict`, `Path=/api/auth/telegram`, TTL 600 с), в БД только SHA-256, сверка `timingSafeEqual` до consume (защита от login CSRF: чужой браузер получает 403 без consume, владелец может повторить); валидация sender в боте — только private chat, `from.id === chat.id`, `from.is_bot !== true`, без `from` update игнорируется (offset всё равно коммитится).
+- **Миграция `069_telegram_login_tokens.sql`:** `token` PK, `telegram_user_id`, `username`, `browser_hash`, `consents JSONB`, `status`, `created_at/confirmed_at/consumed_at`.
+- **Переиспользование логики входа:** find/create юзера, signup-бонус 2 кредита, гонка первого входа и `startSession` вынесены в общий `loginTelegramUser` (`src/telegramauth.js`) — deep-link путь делит его с HMAC-виджетом; consents берутся из сохранённых в токене, `recordAcceptances` + `applyReferral` как у Яндекса.
+- **HMAC-путь сохранён:** `POST /api/auth/telegram/verify` остаётся рабочим запасным API, но фронт его больше не вызывает (виджет удалён из `TelegramLoginButton.tsx`).
+- **Тесты:** 12 unit (`test/tglogin.test.js`: токены, polling, sender validation, идемпотентный confirm, rate limit), 6 integration (`test/integration/tglogin.test.js`: полный flow с реальным Postgres, browser-binding 403 без consume, параллельные GET → один 200/один 410, повторный вход без дубля бонуса, expired → 410).
 
 ## 2026-12-03 — вход через Telegram (Login Widget)
 
