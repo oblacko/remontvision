@@ -4,6 +4,7 @@ import { KitLightbox, KitSheet } from '@/components/KitSheet'
 import { Link } from 'react-router'
 import { Logo } from '@/components/Logo'
 import { ShareDialog } from '@/components/ShareDialog'
+import { TelegramLoginButton } from '@/components/TelegramLoginButton'
 import { goal } from '@/lib/analytics'
 import '../App.css'
 
@@ -315,6 +316,14 @@ export default function Cabinet() {
       setLoginBusy(false)
     }
   }
+  const telegramLogin = async (isNew: boolean) => {
+    goal(isNew ? 'signup' : 'login')
+    setLoading(true)
+    try {
+      await loadMe(); await loadData()
+    } catch (e) { setLoginError(e instanceof Error ? e.message : 'Не удалось войти') }
+    finally { setLoading(false) }
+  }
   const logout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' })
     setMe(null); setGenerations([]); setCredits([]); setSelectedRoom(null); setRoomData(null)
@@ -374,6 +383,7 @@ export default function Cabinet() {
                   <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#FC3F1D] text-sm font-bold text-white">Я</span>
                   Войти через Яндекс
                 </button>
+                <TelegramLoginButton consents={CONSENTS} disabled={loginBusy} onSuccess={telegramLogin} onError={setLoginError} />
                 <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-muted-foreground"><span className="h-px flex-1 bg-border" />или по почте<span className="h-px flex-1 bg-border" /></div>
                 <div>
                   <label htmlFor="login-email" className="k-label">E-mail</label>

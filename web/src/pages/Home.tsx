@@ -7,6 +7,7 @@ import { StylesSection } from '@/components/StylesSection'
 import { SectionMarker } from '@/components/SectionMarker'
 import { GenerationPanel } from '@/components/GenerationPanel'
 import { Logo } from '@/components/Logo'
+import { TelegramLoginButton } from '@/components/TelegramLoginButton'
 import { useTasks } from '@/components/TaskDock'
 import { goal, type GeneratorPlace } from '@/lib/analytics'
 
@@ -204,6 +205,16 @@ export default function Home() {
     }
   }
 
+  const telegramLogin = async (isNew: boolean) => {
+    const openAfter = pendingPanel
+    goal(isNew ? 'signup' : 'login')
+    await loadMe()
+    void refreshTasks()
+    setPendingPanel(false)
+    setLoginOpen(false)
+    if (openAfter) setPanelOpen(true)
+  }
+
   const openPanel = (place: GeneratorPlace = 'hero', styleKey?: string) => {
     goal('generator_open', styleKey ? { place, style_key: styleKey } : { place })
     setMenuOpen(false)
@@ -266,6 +277,7 @@ export default function Home() {
               <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#FC3F1D] text-sm font-bold text-white">Я</span>
               Войти через Яндекс
             </button>
+            <TelegramLoginButton consents={CONSENTS} disabled={loginBusy} onSuccess={telegramLogin} onError={setLoginError} />
             <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-muted-foreground"><span className="h-px flex-1 bg-border" />или по почте<span className="h-px flex-1 bg-border" /></div>
             <div>
               <label htmlFor="login-email" className="k-label">E-mail</label>
