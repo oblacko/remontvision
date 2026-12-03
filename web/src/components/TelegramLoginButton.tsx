@@ -12,7 +12,9 @@ type TelegramLoginButtonProps = {
 }
 
 // Активная deep-link ссылка: по её токену идёт поллинг до подтверждения в Telegram.
-type ActiveLink = { token: string; expiresInSec: number }
+// blocked — браузер заблокировал window.open: текущую вкладку не уводим,
+// в состоянии ожидания показываем кликабельную ссылку «Открыть Telegram».
+type ActiveLink = { token: string; url: string; expiresInSec: number; blocked: boolean }
 
 type LinkResponse = { token?: string; url?: string; expires_in?: number; error?: string }
 type StatusResponse = { status?: string; is_new?: boolean }
@@ -37,11 +39,19 @@ export function TelegramLoginButton({ consents, disabled = false, onSuccess, onE
   const [busy, setBusy] = useState(false)
   const [active, setActive] = useState<ActiveLink | null>(null)
   const busyRef = useRef(false)
+  const aliveRef = useRef(true)
   const latestRef = useRef({ consents, onSuccess, onError })
 
   useEffect(() => {
     latestRef.current = { consents, onSuccess, onError }
   })
+
+  // Ответы async-запросов могут прийти после unmount — setState на размонтированном
+  // компоненте отсекаем по этому флагу.
+  useEffect(() => {
+    aliveRef.current = true
+    return () => { aliveRef.current = false }
+  }, [])
 
   // Конфиг публичный (имя бота, токен не отдаётся); без него кнопку не показываем.
   useEffect(() => {
@@ -98,7 +108,8 @@ export function TelegramLoginButton({ consents, disabled = false, onSuccess, onE
     setBusy(true)
     // Новую вкладку открываем синхронно в обработчике клика: Safari блокирует
     // window.open после await. URL подставим после ответа API, при ошибке закроем.
-    const popup = isMobileDevice() ? null : window.open('', '_blank')
+    const mobile = isMobileDevice()
+    const popup = mobile ? null : window.open('', '_blank')
     try {
       const r = await fetch('/api/auth/telegram/link', {
         method: 'POST',
@@ -107,16 +118,21 @@ export function TelegramLoginButton({ consents, disabled = false, onSuccess, onE
       })
       const d: LinkResponse = await r.json().catch(() => ({}))
       if (!r.ok || !d.token || !d.url) throw new Error(d.error || LINK_ERROR)
-      if (popup && !popup.closed) popup.location.href = d.url
-      else window.location.href = d.url
-      setActive({ token: d.token, expiresInSec: d.expires_in ?? DEFAULT_TTL_SEC })
+      // Компонент размонтирован, пока шёл запрос, — state не трогаем, вкладку закрываем.
+      if (!aliveRef.current) { popup?.close(); return }
+      // Popup blocked на десктопе: текущую вкладку не уводим (потеряем форму и поллинг) —
+      // ссылку «Открыть Telegram» покажем в состоянии ожидания.
+      const blocked = !mobile && (!popup || popup.closed)
+      if (mobile) window.location.href = d.url
+      else if (popup && !popup.closed) popup.location.href = d.url
+      setActive({ token: d.token, url: d.url, expiresInSec: d.expires_in ?? DEFAULT_TTL_SEC, blocked })
     } catch (e) {
       popup?.close()
       // TypeError — сетевой сбой fetch, его message на английском: показываем свой текст.
-      failure(e instanceof TypeError ? LINK_ERROR : e instanceof Error ? e.message : LINK_ERROR)
+      if (aliveRef.current) failure(e instanceof TypeError ? LINK_ERROR : e instanceof Error ? e.message : LINK_ERROR)
     } finally {
       busyRef.current = false
-      setBusy(false)
+      if (aliveRef.current) setBusy(false)
     }
   }
 
@@ -126,6 +142,9 @@ export function TelegramLoginButton({ consents, disabled = false, onSuccess, onE
     return (
       <div className="space-y-3">
         <p className="k-hint text-center" role="status">Подтвердите вход в Telegram…</p>
+        {active.blocked && (
+          <a href={active.url} target="_blank" rel="noopener noreferrer" className="k-btn k-btn--block k-btn--l">Открыть Telegram</a>
+        )}
         <button type="button" onClick={() => setActive(null)} className="k-btn k-btn--block k-btn--l">Отмена</button>
       </div>
     )
