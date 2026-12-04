@@ -8,8 +8,10 @@ import { SectionMarker } from '@/components/SectionMarker'
 import { GenerationPanel } from '@/components/GenerationPanel'
 import { Logo } from '@/components/Logo'
 import { TelegramLoginButton } from '@/components/TelegramLoginButton'
+import { VkLoginButton } from '@/components/VkLoginButton'
 import { useTasks } from '@/components/TaskDock'
 import { goal, type GeneratorPlace } from '@/lib/analytics'
+import { authErrorMessage } from '@/lib/autherror'
 
 const site = 'https://www.remontvision.ru'
 const navItems = [['Галерея', '#gallery', 'gallery'], ['Стили', '#styles', 'styles'], ['Что вы получите', '#result', 'result'], ['Как работает', '#how', 'how'], ['Цены', '#prices', 'prices']] as const
@@ -87,12 +89,13 @@ export default function Home() {
   // Возврат с неудачного OAuth: открываем вход и объясняем, что пошло не так.
   useEffect(() => {
     const params = new URLSearchParams(location.search)
-    if (!params.get('auth_error')) return
+    const authError = params.get('auth_error')
+    if (!authError) return
     params.delete('auth_error')
     history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params.toString() : '') + location.hash)
     setLoginStep('email')
     setLoginEmail(localStorage.getItem('rv_last_email') || '')
-    setLoginError('Не удалось войти через Яндекс, попробуйте ещё раз')
+    setLoginError(authErrorMessage(authError))
     setLoginOpen(true)
   }, [])
   // Возврат после успешного OAuth: бэкенд добавляет ?auth=yandex&new=1|0.
@@ -277,6 +280,7 @@ export default function Home() {
               <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#FC3F1D] text-sm font-bold text-white">Я</span>
               Войти через Яндекс
             </button>
+            <VkLoginButton consents={CONSENTS} redirectTo={location.pathname} disabled={loginBusy} onError={setLoginError} />
             <TelegramLoginButton consents={CONSENTS} disabled={loginBusy} onSuccess={telegramLogin} onError={setLoginError} />
             <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-muted-foreground"><span className="h-px flex-1 bg-border" />или по почте<span className="h-px flex-1 bg-border" /></div>
             <div>
