@@ -243,9 +243,9 @@ export async function completeVkLogin({ query, req, res }) {
     }
   }
   await q.addIdentity(user.id, 'vk', sub, email);
-  if (isNew) {
-    // Для NULL email unique-ограничения нет: после гонки перечитываем identity,
-    // чтобы обе сессии вели в аккаунт, который выиграл UNIQUE(provider, provider_sub).
+  if (!identity) {
+    // Первая привязка могла проиграть UNIQUE независимо от пути выбора пользователя:
+    // после любой такой попытки сессию определяет уже сохранённая identity.
     const bound = await q.findIdentity('vk', sub);
     if (bound && bound.user_id !== user.id) {
       user = { id: bound.user_id, email: bound.user_email };
