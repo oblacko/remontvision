@@ -14,6 +14,7 @@ import { analyzeRoomBrief } from './artdirector.js';
 import { rateLimit, createRateLimit } from './ratelimit.js';
 import { requestCode, verifyCode, sessionUser, setSessionCookie, clearSessionCookie, logout } from './auth.js';
 import { startYandex, completeYandexLogin, appBaseUrl, yandexConfigured } from './oauth.js';
+import { startVk, completeVkLogin, vkConfigured } from './vkauth.js';
 import { telegramConfigured, telegramBotName, completeTelegramLogin, loginTelegramUser } from './telegramauth.js';
 import { createLoginToken, consumeConfirmedToken, TELEGRAM_LOGIN_TTL_SEC } from './tglogin.js';
 import { startTelegramPolling, stopTelegramPolling } from './tgbot.js';
@@ -555,6 +556,48 @@ app.get('/api/auth/yandex/callback', async (req, res) => {
     log({ event: 'oauth_error', provider: 'yandex', error: String(e.message || e).slice(0, 300) });
     const target = new URL(`${e.redirectTo || '/'}`, appBaseUrl(req));
     target.searchParams.set('auth_error', 'yandex');
+    res.redirect(302, target.toString());
+  }
+});
+
+// VK ID: конфиг для условной кнопки, start с PKCE и callback с серверным обменом кода.
+app.get('/api/auth/vk/config', h(async (_req, res) => {
+  res.json({ configured: vkConfigured() });
+}));
+
+app.post('/api/auth/vk/start', rateLimit, h(async (req, res) => {
+  if (!vkConfigured()) {
+    res.status(503).json({ error: 'Вход через VK ID пока не настроен' });
+    return;
+  }
+  requireConsents(req.body?.consents);
+  const { url } = await startVk({
+    consents: req.body?.consents,
+    redirectTo: req.body?.redirect_to,
+    req,
+    res,
+  });
+  res.json({ url });
+}));
+
+app.get('/api/auth/vk/callback', async (req, res) => {
+  try {
+    const { user, isNew, redirectTo } = await completeVkLogin({ query: req.query, req, res });
+    await recordAcceptances({
+      userId: user.id,
+      context: isNew ? 'signup' : 'login',
+      req,
+      documents: ['offer', 'privacy', 'cross_border'],
+    });
+    if (isNew) await applyReferral(user.id, req, res);
+    const target = new URL(`${appBaseUrl(req)}${redirectTo}`);
+    target.searchParams.set('auth', 'vk');
+    target.searchParams.set('new', isNew ? '1' : '0');
+    res.redirect(302, target.toString());
+  } catch (e) {
+    log({ event: 'oauth_error', provider: 'vk', error: String(e.message || e).slice(0, 300) });
+    const target = new URL(`${e.redirectTo || '/'}`, appBaseUrl(req));
+    target.searchParams.set('auth_error', 'vk');
     res.redirect(302, target.toString());
   }
 });

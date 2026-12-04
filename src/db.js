@@ -343,10 +343,10 @@ export const q = {
     pool.query(`SELECT ai.*, u.email AS user_email FROM auth_identities ai
                 JOIN users u ON u.id = ai.user_id
                 WHERE ai.provider = $1 AND ai.provider_sub = $2`, [provider, sub]).then(r => r.rows[0] || null),
-  createOauthState: (state, provider, consents, redirectTo, ttlMin) =>
-    pool.query(`INSERT INTO oauth_states (state, provider, consents, redirect_to, expires_at)
-                VALUES ($1,$2,$3,$4, now() + ($5 || ' minutes')::interval)`,
-      [state, provider, JSON.stringify(consents || {}), redirectTo, String(ttlMin)]),
+  createOauthState: (state, provider, consents, redirectTo, ttlMin, codeVerifier = null) =>
+    pool.query(`INSERT INTO oauth_states (state, provider, consents, redirect_to, expires_at, code_verifier)
+                VALUES ($1,$2,$3,$4, now() + ($5 || ' minutes')::interval, $6)`,
+      [state, provider, JSON.stringify(consents || {}), redirectTo, String(ttlMin), codeVerifier]),
   // Атомарно помечает state использованным: повторный callback по тому же state не пройдёт.
   consumeOauthState: (state, provider) =>
     pool.query(`UPDATE oauth_states SET used_at = now()

@@ -2,7 +2,19 @@
 
 # История работ (что сделано)
 
-Дата обновления: 2026-12-03. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+Дата обновления: 2026-12-04. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+
+## 2026-12-04 — вход через VK ID (OAuth 2.1 + PKCE)
+
+Четвёртый способ входа рядом с e-mail OTP, Яндексом и Telegram — VK ID по актуальной документации VK (`id.vk.ru`). Ветка `vk-auth`.
+
+- **Как устроен:** фронт (`web/src/components/VkLoginButton.tsx`, redirect-flow) → `POST /api/auth/vk/start` (rate limit, проверка consents) → `{ url }` → редирект на `https://id.vk.ru/authorize` (`response_type=code`, `scope=email`, PKCE) → VK возвращает `code/state/device_id` на `GET /api/auth/vk/callback` → обмен кода (`POST https://id.vk.ru/oauth2/auth`, обязательные `device_id`/`state`) → профиль (`POST https://id.vk.ru/oauth2/user_info`; payload `id_token` — только fallback, подпись локально не проверяется) → find/create юзера → сессия `rv_sid` → redirect `/?auth=vk&new=0|1` / `?auth_error=vk` (тексты ошибок — `web/src/lib/autherror.ts`).
+- **PKCE и state:** `code_verifier` (32 random bytes → base64url, 43 символа) хранится только на сервере в `oauth_states.code_verifier` (миграция `070_oauth_states_code_verifier.sql`); в authorize URL уходит только challenge — `BASE64URL(SHA256(verifier))`, метод `S256`. State — одноразовый (`used_at`, атомарный расход), сверяется с HttpOnly-cookie `rv_oauth_state` (login CSRF) и со `state` из token response.
+- **Склейка аккаунтов:** по email (lowercase) — существующий пользователь переиспользуется, identity `provider='vk'`; профиль без email создаёт юзера с `email=NULL`. Signup-бонус 2 кредита; гонки первых входов (одинаковый email, NULL-email, смешанная первая привязка) закрыты перечитыванием пользователя/identity после конфликта — после любой первой попытки привязки сессия создаётся на владельце сохранённой identity.
+- **Redirect URI в приложении VK:** `https://www.remontvision.ru/api/auth/vk/callback` (`${APP_URL}/api/auth/vk/callback`).
+- **Env:** `VK_CLIENT_ID` (достаточно для config), `VK_CLIENT_SECRET` (optional; для конфиденциального приложения передаётся под документированным именем `service_token`). Креденшелы добавляются в прод `.env` отдельно; до их появления кнопка скрыта config-гейтом (`GET /api/auth/vk/config` → `{ configured: false }`, start → 503).
+- **Секреты:** access/refresh/id-токены VK не сохраняются и не возвращаются клиенту; verifier не покидает сервер.
+- **Тесты:** 11 unit (`test/vkauth.test.js`), 11 integration (`test/integration/vkauth.test.js`, сеть VK замокана, реальный Postgres: полный flow, email-merge, повторный вход, неверный state, replay callback, профиль без email, параллельные первые входы).
 
 ## 2026-12-03 — hotfix: api.telegram.org через рабочий IPv4
 

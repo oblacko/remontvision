@@ -5,7 +5,9 @@ import { Link } from 'react-router'
 import { Logo } from '@/components/Logo'
 import { ShareDialog } from '@/components/ShareDialog'
 import { TelegramLoginButton } from '@/components/TelegramLoginButton'
+import { VkLoginButton } from '@/components/VkLoginButton'
 import { goal } from '@/lib/analytics'
+import { authErrorMessage } from '@/lib/autherror'
 import '../App.css'
 
 type Me = { email: string | null; balance: number }
@@ -84,7 +86,7 @@ export default function Cabinet() {
   const [loginStep, setLoginStep] = useState<'email' | 'code'>('email')
   const [loginEmail, setLoginEmail] = useState(() => localStorage.getItem('rv_last_email') || '')
   const [loginCode, setLoginCode] = useState('')
-  const [loginError, setLoginError] = useState(() => new URLSearchParams(location.search).get('auth_error') ? 'Не удалось войти через Яндекс, попробуйте ещё раз' : '')
+  const [loginError, setLoginError] = useState(() => authErrorMessage(new URLSearchParams(location.search).get('auth_error')))
   const [loginBusy, setLoginBusy] = useState(false)
   const paidRef = useRef(false)
 
@@ -383,6 +385,7 @@ export default function Cabinet() {
                   <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#FC3F1D] text-sm font-bold text-white">Я</span>
                   Войти через Яндекс
                 </button>
+                <VkLoginButton consents={CONSENTS} redirectTo="/cabinet" disabled={loginBusy} onError={setLoginError} />
                 <TelegramLoginButton consents={CONSENTS} disabled={loginBusy} onSuccess={telegramLogin} onError={setLoginError} />
                 <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-muted-foreground"><span className="h-px flex-1 bg-border" />или по почте<span className="h-px flex-1 bg-border" /></div>
                 <div>
