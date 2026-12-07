@@ -1,6 +1,6 @@
 # Remontvision — full LLM context
 
-Generated: 2026-12-07T12:26:46.780Z
+Generated: 2026-12-07T12:37:00.052Z
 
 This file concatenates the project documentation for LLM ingestion.
 The canonical source is the repository; if this file is stale, read the linked files.
@@ -2618,6 +2618,7 @@ export const MAX_REFERENCES; // 4
 
 - Выбор стиля в генераторе — горизонтальная карусель с прокруткой; в ней все 32 стиля, а не только 10 featured.
 - Кнопка «Больше стилей» и подпись «Полная библиотека: 32 стиля с примерами» убраны.
+- При входе с предвыбранным стилем карусель автоматически прокручивается к его карточке.
 
 ## 2026-12-07 — нормальные названия стилей
 

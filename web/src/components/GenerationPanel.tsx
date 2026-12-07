@@ -293,6 +293,26 @@ export function GenerationPanel({
     window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash)
     deepLinkParamsRef.current = null
   }, [roomTypesLoaded, stylePresetsLoaded, roomTypes, stylePresets])
+
+  // При входе в шаг стиля с предвыбранным стилем сразу прокручиваем карусель
+  // к его карточке — не надо искать вручную. Клик по видимой карточке ленту не двигает.
+  useEffect(() => {
+    if (step !== 'style') return
+    const selected = stylePicks[stylePicks.length - 1]?.style
+    if (!selected) return
+    const carousel = carouselRef.current
+    if (!carousel) return
+    const tile = Array.from(carousel.querySelectorAll<HTMLElement>('[data-style]'))
+      .find(node => node.dataset.style === selected)
+    if (!tile) return
+    const tileRect = tile.getBoundingClientRect()
+    const carouselRect = carousel.getBoundingClientRect()
+    if (tileRect.left >= carouselRect.left && tileRect.right <= carouselRect.right) return
+    const tileLeft = tileRect.left - carouselRect.left + carousel.scrollLeft
+    const left = tileLeft - (carousel.clientWidth - tile.offsetWidth) / 2
+    carousel.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
+  }, [step, stylePicks, stylePresets])
+
   const [toast, setToast] = useState('')
   const toastTimer = useRef<number | null>(null)
   const [priceTier, setPriceTier] = useState('comfort')
@@ -337,6 +357,7 @@ export function GenerationPanel({
   const retryRef = useRef<{ roomId: string; request: string; styleName: string } | null>(null)
   const deepLinkRoomRef = useRef<string | null>(null)
   const deepLinkParamsRef = useRef<{ room: string; style: string; tier: string; from: string; slug: string } | null>(null)
+  const carouselRef = useRef<HTMLDivElement>(null)
 
   const current = iterations.find((item) => item.id === currentId) ?? iterations[iterations.length - 1] ?? null
   // Цена правки/переноса — из счётчика правок корня. Видна до подтверждения.
@@ -1156,11 +1177,11 @@ export function GenerationPanel({
               </div>
             )}
 
-            <div className="k-carousel mt-6" role="group" aria-label="Стили интерьера">
+            <div ref={carouselRef} className="k-carousel mt-6" role="group" aria-label="Стили интерьера">
               {stylePresets.map((item) => {
                 const selected = stylePicks.some(pick => pick.style === item.name)
                 return (
-                  <button key={item.key} type="button" role="checkbox" aria-checked={selected} onClick={() => toggleStyle(item.name)} className="k-tile">
+                  <button key={item.key} type="button" role="checkbox" aria-checked={selected} data-style={item.name} onClick={() => toggleStyle(item.name)} className="k-tile">
                     <span className="im relative overflow-hidden"><img src={item.image_url || `/images/style-${item.key}.webp`} alt={`Интерьер в стиле ${item.name}`} loading="lazy" onError={(event) => { event.currentTarget.src = '/images/style-modern.webp' }} className="h-full w-full object-cover" /></span>
                     <span className="nm">{item.name}</span>
                     <span className="bd block text-[10px] font-normal opacity-70">{item.name}</span>
