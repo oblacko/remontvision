@@ -12,6 +12,7 @@ import { styleSeoByKey, STYLE_FAMILY_ORDER, CONFUSIONS } from './styleseo.js';
 import { styleById } from './designdata.js';
 import { styleContentByKey, STYLE_CTA } from './stylecontent.js';
 import { GTM_SNIPPET } from './gtm.js';
+import { capturePopup } from './capturepopup.js';
 
 const DEFAULT_BASE_URL = 'https://www.remontvision.ru';
 
@@ -162,6 +163,13 @@ export function stylesHubPage(cards, { baseUrl = DEFAULT_BASE_URL } = {}) {
   const title = 'Стили интерьера: все направления с палитрами — ремонтвижн';
   const description = 'Каталог стилей интерьера: современные, классика, тёплые природные и акцентные направления. Палитры, материалы и примеры — примените стиль к фото своей комнаты.';
   const canonical = `${baseUrl}/styles`;
+  const popup = capturePopup({
+    source: 'styles_hub',
+    title: 'Дизайн вашей комнаты',
+    after: cards?.[0]?.cover_url || '/images/room-after.webp',
+    afterAlt: 'Пример дизайна интерьера',
+    campaign: 'hub',
+  });
 
   // Только первые 6 карточек — eager (цель: первый экран ≤500 КБ), остальные lazy.
   // Счётчик глобальный, а не по семейству, чтобы не грузить ниже первого экрана.
@@ -212,6 +220,7 @@ export function stylesHubPage(cards, { baseUrl = DEFAULT_BASE_URL } = {}) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500&family=IBM+Plex+Mono:wght@400&family=Raleway:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/capture-popup.css">
 <style>
 ${SHELL_CSS}
 .family{margin-top:8px}
@@ -234,7 +243,9 @@ ${groups}
 <div class="cta"><p>Нашли стиль — примените его к своей комнате.</p><a href="/?utm_source=styles_hub&utm_medium=cta&utm_campaign=hub#upload">Загрузить фото и получить дизайн</a></div>
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
+${popup.html}
 ${METRIKA_COUNTER}
+${popup.script}
 ${GTM_SNIPPET}
 </body>
 </html>`;
@@ -255,6 +266,16 @@ export function stylePage(card, { baseUrl = DEFAULT_BASE_URL, allCards = [], art
     .slice(0, 6);
   const related = linked.length >= 4 ? linked : relatedStyleCards(allCards, card, 6);
   const confusions = confusionStyleCards(allCards, card, 3);
+
+  const popup = capturePopup({
+    source: 'style',
+    style: card.name,
+    title: `Ваш интерьер в стиле «${card.name}»`,
+    lead: 'Стиль уже выбран. Останется одно — фото вашей комнаты: нейросеть покажет её после ремонта и оценит материалы.',
+    after: card.cover_url || '/images/room-after.webp',
+    afterAlt: `Интерьер в стиле «${card.name}»`,
+    campaign: card.key,
+  });
 
   const palette = (content.palette && content.palette.length) ? content.palette : (card.palette || []);
   const paletteHtml = palette.map(c =>
@@ -355,6 +376,7 @@ ${faqJsonLd ? `<script type="application/ld+json">${faqJsonLd}</script>` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500&family=IBM+Plex+Mono:wght@400&family=Raleway:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/capture-popup.css">
 <style>
 ${SHELL_CSS}
 .hero{width:100%;max-width:560px;aspect-ratio:1;object-fit:cover;border:1px solid var(--line);margin:8px 0 12px;background:#faf8f4}
@@ -397,7 +419,9 @@ ${roomLinks}
 <div class="cta"><p>Примерить стиль на своё фото</p>${ctaButton('end')}</div>
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
+${popup.html}
 ${METRIKA_COUNTER}
+${popup.script}
 ${GTM_SNIPPET}
 <script>ym(114132104,'reachGoal','style_view',{key:'${esc(key)}',tier:${card.tier ?? 0},source:(new URLSearchParams(location.search).get('from')||'direct')});</script>
 </body>

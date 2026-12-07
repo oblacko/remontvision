@@ -95,10 +95,35 @@ test('stylepage: related and confusion links come from family and CONFUSIONS', (
 test('stylepage: hub loads only the first 6 cards eagerly, the rest lazy', () => {
   const cards = STYLE_SEO.map(s => buildStyleCard(row(s.key, { description: 'лид' })));
   const html = stylesHubPage(cards);
-  const eager = (html.match(/loading="eager"/g) || []).length;
-  const lazy = (html.match(/loading="lazy"/g) || []).length;
+  // Считаем только картинки карточек, чтобы lazy-кадры попапа не попадали в счётчик.
+  const cardsHtml = html.match(/<a class="card"[\s\S]*?<\/a>/g) || [];
+  const eager = cardsHtml.filter(c => c.includes('loading="eager"')).length;
+  const lazy = cardsHtml.filter(c => c.includes('loading="lazy"')).length;
   assert.equal(eager, 6);
   assert.equal(lazy, 26); // 32 карточки минус 6 eager
+});
+
+test('stylepage: detail page adds contextual capture popup', () => {
+  const cards = STYLE_SEO.map(s => buildStyleCard(row(s.key, { description: 'лид' })));
+  const card = cards.find(c => c.key === 'scandinavian');
+  const html = stylePage(card, { allCards: cards });
+  assert.match(html, /<link rel="stylesheet" href="\/capture-popup\.css">/);
+  assert.match(html, /Ваш интерьер в стиле «Скандинавский»/);
+  const cta = html.match(/href="([^"]+)" id="rvPopCta"/);
+  assert.ok(cta);
+  const url = new URL(cta[1].replace(/&amp;/g, '&'), 'https://www.remontvision.ru');
+  assert.equal(url.searchParams.get('style'), 'Скандинавский');
+  assert.equal(url.searchParams.get('from'), 'style');
+});
+
+test('stylepage: hub adds generic capture popup', () => {
+  const cards = STYLE_SEO.map(s => buildStyleCard(row(s.key, { description: 'лид' })));
+  const html = stylesHubPage(cards);
+  const cta = html.match(/href="([^"]+)" id="rvPopCta"/);
+  assert.ok(cta);
+  const url = new URL(cta[1].replace(/&amp;/g, '&'), 'https://www.remontvision.ru');
+  assert.equal(url.searchParams.get('from'), 'styles_hub');
+  assert.equal(url.searchParams.get('style'), null);
 });
 
 test('stylepage: hub and detail footers link /styles /articles /gallery', () => {
