@@ -6,7 +6,7 @@
 
 ## 2026-12-07 — попап захвата на статьях, в галерее и стилях
 
-- Показ: 50% скролла или 25 с, кулдаун 3 дня (`rv_capture_seen`), всем посетителям.
+- Показ: 50% скролла или 25 с, один раз при каждом открытии страницы (кулдаун 0, `CAPTURE_POPUP_COOLDOWN_DAYS`), всем посетителям.
 - `src/capturepopup.js` + `web/public/capture-popup.css`: SSR-статьи/галерея/стили, React-компонент `CapturePopup.tsx` на `/styles` и `/styles/:key`.
 - Мини-демо «Фото → Генерация → Готово»: 7-секундный CSS-цикл, запускается при открытии, reduced motion — финальный кадр.
 - Deep link `?room=&style=&tier=&from=&slug=#upload`: `GenerationPanel` применяет параметры, чистит только свои, сохраняет UTM/`buy`.

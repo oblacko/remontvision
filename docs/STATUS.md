@@ -7,7 +7,7 @@
 ## Сделано за последние изменения
 
 ### 2026-12-07
-- **Попап захвата** на статьях, в галерее и стилях: 50% скролла/25 с, кулдаун 3 дня, контекстный deep link в генератор, события `capture_popup_*`. В прод не задеплоено.
+- **Попап захвата** на статьях, в галерее и стилях: 50% скролла/25 с, один раз при каждом открытии страницы (кулдаун 0), контекстный deep link в генератор, события `capture_popup_*`. Задеплоено 2026-12-07.
 
 ### 2026-12-02
 - **Однопроходная базовая генерация (ветка `fast-generation`, в прод не задеплоено):** base-рендер = один image-вызов. Промт собирает `src/fastprompt.js` (`buildFastPrompt`, ~1,7К символов: TASK / ARCHITECTURE LOCK / (IMAGE 2 — STYLE REFERENCE) / STYLE / (CONCEPT) / ROOM / FURNITURE / FINISHED INTERIOR / (DIMENSIONS) / OUTPUT), правила — константы в коде, у типов комнат — поле `fast` в `src/roomtypes.js`. Из base-пути удалены repair scope, арт-директор, layout-план, openings/bbox, кэш `room_analysis` и variability; `buildPrompt` и `src/scaleplan.js` удалены. Edit-ветка (`buildEditPrompt`/`buildMoveRemovalPrompt`, product QA) не изменена. Промт ~15,7К → ~1,7К символов; вызовов на рендер 5 → 1; ожидание p50 84 с → ~30–60 с ожидаемо.

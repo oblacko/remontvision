@@ -23,7 +23,8 @@ function envNumber(raw, fallback) {
 export const CAPTURE_POPUP_ENABLED = envBool(process.env.CAPTURE_POPUP_ENABLED);
 export const CAPTURE_POPUP_SCROLL_PCT = envNumber(process.env.CAPTURE_POPUP_SCROLL_PCT, 50);
 export const CAPTURE_POPUP_DELAY_MS = envNumber(process.env.CAPTURE_POPUP_DELAY_MS, 25000);
-export const CAPTURE_POPUP_COOLDOWN_DAYS = envNumber(process.env.CAPTURE_POPUP_COOLDOWN_DAYS, 3);
+// 0 — показывать один раз при каждом открытии страницы (решение владельца 07.12.2026).
+export const CAPTURE_POPUP_COOLDOWN_DAYS = envNumber(process.env.CAPTURE_POPUP_COOLDOWN_DAYS, 0);
 
 export function roomPossessive(roomType) {
   const room = String(roomType ?? '').trim();

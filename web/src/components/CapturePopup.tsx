@@ -6,7 +6,8 @@ import { goal } from '@/lib/analytics'
 
 const SCROLL_PCT = 50
 const DELAY_MS = 25_000
-const COOLDOWN_MS = 3 * 86_400_000
+// 0 — показывать один раз при каждом открытии страницы (решение владельца 07.12.2026).
+const COOLDOWN_MS = 0
 const KEY = 'rv_capture_seen'
 
 // Показ не отмечаем: случайный reload не должен «съедать» показ.
