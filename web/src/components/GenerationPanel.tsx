@@ -237,6 +237,8 @@ export function GenerationPanel({
   const [roomType, setRoomType] = useState<string | null>(null)
   const [roomTypes, setRoomTypes] = useState<string[]>(defaultRoomTypes)
   const [stylePresets, setStylePresets] = useState<StylePreset[]>(defaultStylePresets)
+  const [stylePresetsLoaded, setStylePresetsLoaded] = useState(false)
+  const [roomTypesLoaded, setRoomTypesLoaded] = useState(false)
   const [photo, setPhoto] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [photoName, setPhotoName] = useState('')
@@ -251,6 +253,46 @@ export function GenerationPanel({
       ? prev
       : [...prev, { style: initialStyle, concepts: [] }])
   }, [initialStyle, stylePresets])
+
+  // Deep link из попапа захвата (SEO-страницы): читаем параметры один раз, до очистки URL.
+  useEffect(() => {
+    if (inline || initialRoomId || deepLinkParamsRef.current) return
+    const sp = new URLSearchParams(window.location.search)
+    const params = {
+      room: sp.get('room') || '',
+      style: sp.get('style') || '',
+      tier: sp.get('tier') || '',
+      from: sp.get('from') || '',
+      slug: sp.get('slug') || '',
+    }
+    if (!params.room && !params.style && !params.tier) return
+    deepLinkParamsRef.current = params
+  }, [inline, initialRoomId])
+
+  // Применяем предвыбор, когда оба списка загрузились, и чистим только свои параметры.
+  useEffect(() => {
+    const params = deepLinkParamsRef.current
+    if (!params || !roomTypesLoaded || !stylePresetsLoaded) return
+    if (params.room && roomTypes.includes(params.room)) {
+      setRoomType(params.room)
+      deepLinkRoomRef.current = params.room
+    }
+    if (params.style && stylePresets.some(p => p.name === params.style)) {
+      setStylePicks(prev => prev.some(p => p.style === params.style) ? prev : [...prev, { style: params.style, concepts: [] }])
+    }
+    if (['start', 'comfort', 'premium', 'atelier'].includes(params.tier)) setPriceTier(params.tier)
+    if (params.from) goal('capture_popup_landing', {
+      source: params.from,
+      style: params.style || undefined,
+      room_type: params.room || undefined,
+      slug: params.slug || undefined,
+    })
+    const next = new URLSearchParams(window.location.search)
+    ;['room', 'style', 'tier', 'from', 'slug'].forEach(key => next.delete(key))
+    const qs = next.toString()
+    window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash)
+    deepLinkParamsRef.current = null
+  }, [roomTypesLoaded, stylePresetsLoaded, roomTypes, stylePresets])
   const [toast, setToast] = useState('')
   const toastTimer = useRef<number | null>(null)
   const [priceTier, setPriceTier] = useState('comfort')
@@ -293,6 +335,8 @@ export function GenerationPanel({
   const urls = useRef<string[]>([])
   const loadedRoomRef = useRef('')
   const retryRef = useRef<{ roomId: string; request: string; styleName: string } | null>(null)
+  const deepLinkRoomRef = useRef<string | null>(null)
+  const deepLinkParamsRef = useRef<{ room: string; style: string; tier: string; from: string; slug: string } | null>(null)
 
   const current = iterations.find((item) => item.id === currentId) ?? iterations[iterations.length - 1] ?? null
   // Цена правки/переноса — из счётчика правок корня. Видна до подтверждения.
@@ -392,6 +436,7 @@ export function GenerationPanel({
         }
       })
       .catch(() => {})
+      .finally(() => setStylePresetsLoaded(true))
   }, [])
 
   useEffect(() => {
@@ -414,6 +459,7 @@ export function GenerationPanel({
         }
       })
       .catch(() => {})
+      .finally(() => setRoomTypesLoaded(true))
   }, [])
 
   useEffect(() => {
@@ -643,7 +689,9 @@ export function GenerationPanel({
     setPhotoRatio(4 / 3)
     setPhotoName(photoFile.name)
     setPhotoError(''); setGenError('')
-    setRoomType(null)
+    // Обычно новое фото — новый контекст; после deep link комнату уже выбрали кликом по CTA.
+    setRoomType(deepLinkRoomRef.current)
+    deepLinkRoomRef.current = null
     setRoomId(''); setIterations([]); setCurrentId(null); setOpenHistory(null)
     // Габариты и объектив оценивает архитектор по фото — пользователь их не вводит.
     if (!initialRoomId) {
