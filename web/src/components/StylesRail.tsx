@@ -46,8 +46,7 @@ export function StylesRail({ styles, onApply }: { styles: StyleCard[]; onApply: 
                 />
               </span>
               <span className="rv-style-body">
-                <span className="rv-style-display">{style.display_name}</span>
-                <span className="rv-style-name">{style.name}</span>
+                <span className="rv-style-display">{style.name}</span>
                 {style.swatches.length > 0 && (
                   <span className="rv-style-swatches">
                     <span className="flex gap-1.5" aria-hidden="true">

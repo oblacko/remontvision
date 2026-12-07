@@ -111,7 +111,7 @@ test('every weaken pair has an explanatory note', () => {
 
 test('styleById and conceptById find cards', () => {
   assert.equal(styleById('japandi').name, 'Джапанди');
-  assert.equal(styleById('japandi').display_name, 'Киотская тишина');
+  assert.equal(styleById('japandi').display_name, 'Джапанди');
   assert.equal(styleById('mid_century').name, 'Мид-сенчури');
   assert.equal(conceptById('accent_block').name, 'Акцентный блок');
   assert.equal(styleById('nope'), null);

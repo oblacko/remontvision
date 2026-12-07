@@ -1165,7 +1165,7 @@ export function GenerationPanel({
                 return (
                   <button key={item.key} type="button" role="checkbox" aria-checked={selected} onClick={() => toggleStyle(item.name)} className="k-tile">
                     <span className="im relative overflow-hidden"><img src={item.image_url || `/images/style-${item.key}.webp`} alt={`Интерьер в стиле ${item.name}`} loading="lazy" onError={(event) => { event.currentTarget.src = '/images/style-modern.webp' }} className="h-full w-full object-cover" /></span>
-                    <span className="nm">{item.display_name || item.name}</span>
+                    <span className="nm">{item.name}</span>
                     <span className="bd block text-[10px] font-normal opacity-70">{item.name}</span>
                     <span className="bd"><KitIcon name="ok" /></span>
                   </button>

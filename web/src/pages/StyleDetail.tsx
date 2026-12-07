@@ -28,7 +28,7 @@ export default function StyleDetail() {
         const found = Array.isArray(list) ? list.find(item => item.key === id) || null : null
         setStyle(found)
         if (found) {
-          document.title = `${found.name} — ${found.display_name}: фото, особенности, визуализация | Ремонтвижн`
+          document.title = `${found.name} — фото, особенности, визуализация | Ремонтвижн`
           const meta = document.querySelector('meta[name="description"]')
           const text = `${found.name} в интерьере: ${found.description} Палитра, материалы, примеры и визуализация по фото.`
           if (meta) meta.setAttribute('content', text)
@@ -77,7 +77,7 @@ export default function StyleDetail() {
         <div>
           <p className="eyebrow">{style.family}{style.era ? ` · ${style.era}` : ''}</p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{style.name}</h1>
-          <p className="mt-2 text-lg text-muted-foreground">{style.display_name}</p>
+          <p className="mt-2 text-lg text-muted-foreground">{style.family}</p>
           <p className="mt-5 max-w-2xl text-sm leading-6">{style.description}</p>
 
           <div className="mt-6 flex flex-wrap gap-3">

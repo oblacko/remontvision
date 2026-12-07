@@ -1,7 +1,8 @@
 // Каталог дизайнера: 32 стиля × 10 концепций.
 // Данные фиксированные: агент выбирает и комбинирует, но не выдумывает стили.
 // Матрица совместимости: ok — прямо, weaken — ослабленная форма, conflict — запрет.
-// В UI показываем display_name (продающее), в URL/SEO — name (академическое).
+// В UI показываем name (понятное академическое); display_name оставлен для
+// совместимости и равен name (решение владельца 07.12.2026).
 
 export const DESIGN_STYLE_ORDER = [
   'modern', 'loft', 'scandinavian', 'provence', 'minimalism', 'neoclassic',
@@ -17,7 +18,7 @@ export const DESIGN_STYLES = [
   {
     id: 'modern',
     name: 'Современный',
-    display_name: 'Миланская нежность',
+    display_name: 'Современный',
     family: 'Современные',
     era: '2020s',
     is_featured: true,
@@ -37,7 +38,7 @@ export const DESIGN_STYLES = [
   {
     id: 'loft',
     name: 'Лофт',
-    display_name: 'Бруклинский ритм',
+    display_name: 'Лофт',
     family: 'Современные',
     era: 'industrial',
     is_featured: true,
@@ -57,7 +58,7 @@ export const DESIGN_STYLES = [
   {
     id: 'scandinavian',
     name: 'Скандинавский',
-    display_name: 'Копенгагенский свет',
+    display_name: 'Скандинавский',
     family: 'Современные',
     era: 'nordic',
     is_featured: true,
@@ -77,7 +78,7 @@ export const DESIGN_STYLES = [
   {
     id: 'provence',
     name: 'Прованс',
-    display_name: 'Лавандовое поле',
+    display_name: 'Прованс',
     family: 'Тёплые / природные',
     era: 'french-country',
     is_featured: true,
@@ -97,7 +98,7 @@ export const DESIGN_STYLES = [
   {
     id: 'minimalism',
     name: 'Современный минимализм',
-    display_name: 'Токийская лёгкость',
+    display_name: 'Современный минимализм',
     family: 'Современные',
     era: 'modern',
     is_featured: true,
@@ -117,7 +118,7 @@ export const DESIGN_STYLES = [
   {
     id: 'neoclassic',
     name: 'Неоклассика',
-    display_name: 'Парижская классика',
+    display_name: 'Неоклассика',
     family: 'Классика',
     era: 'neoclassical',
     is_featured: true,
@@ -137,7 +138,7 @@ export const DESIGN_STYLES = [
   {
     id: 'boho',
     name: 'Бохо',
-    display_name: 'Марракеш-текстиль',
+    display_name: 'Бохо',
     family: 'Тёплые / природные',
     era: 'bohemian',
     is_featured: true,
@@ -157,7 +158,7 @@ export const DESIGN_STYLES = [
   {
     id: 'baroque',
     name: 'Современное барокко',
-    display_name: 'Версальское очарование',
+    display_name: 'Современное барокко',
     family: 'Классика',
     era: 'baroque',
     is_featured: true,
@@ -177,7 +178,7 @@ export const DESIGN_STYLES = [
   {
     id: 'japandi',
     name: 'Джапанди',
-    display_name: 'Киотская тишина',
+    display_name: 'Джапанди',
     family: 'Современные',
     era: 'japandi',
     is_featured: true,
@@ -197,7 +198,7 @@ export const DESIGN_STYLES = [
   {
     id: 'classic',
     name: 'Классический',
-    display_name: 'Лондонская библиотека',
+    display_name: 'Классический',
     family: 'Классика',
     era: 'classic',
     is_featured: true,
@@ -217,7 +218,7 @@ export const DESIGN_STYLES = [
   {
     id: 'country',
     name: 'Кантри',
-    display_name: 'Тосканская усадьба',
+    display_name: 'Кантри',
     family: 'Тёплые / природные',
     era: 'rustic',
     is_featured: false,
@@ -237,7 +238,7 @@ export const DESIGN_STYLES = [
   {
     id: 'art_nouveau',
     name: 'Модерн (ар-нуво)',
-    display_name: 'Брюссельская грация',
+    display_name: 'Модерн (ар-нуво)',
     family: 'Акцентные',
     era: '1900s',
     is_featured: false,
@@ -257,7 +258,7 @@ export const DESIGN_STYLES = [
   {
     id: 'english',
     name: 'Английский',
-    display_name: 'Честерфилд-уют',
+    display_name: 'Английский',
     family: 'Классика',
     era: 'english',
     is_featured: false,
@@ -277,7 +278,7 @@ export const DESIGN_STYLES = [
   {
     id: 'eclectic',
     name: 'Эклектика',
-    display_name: 'Парижский блошиный рынок',
+    display_name: 'Эклектика',
     family: 'Акцентные',
     era: 'eclectic',
     is_featured: false,
@@ -297,7 +298,7 @@ export const DESIGN_STYLES = [
   {
     id: 'mediterranean',
     name: 'Средиземноморский',
-    display_name: 'Амальфи-берег',
+    display_name: 'Средиземноморский',
     family: 'Тёплые / природные',
     era: 'mediterranean',
     is_featured: false,
@@ -317,7 +318,7 @@ export const DESIGN_STYLES = [
   {
     id: 'eco',
     name: 'Эко / органический модерн',
-    display_name: 'Балийское тепло',
+    display_name: 'Эко / органический модерн',
     family: 'Тёплые / природные',
     era: 'organic',
     is_featured: false,
@@ -337,7 +338,7 @@ export const DESIGN_STYLES = [
   {
     id: 'art_deco',
     name: 'Ар-деко',
-    display_name: 'Гэтсби-шик',
+    display_name: 'Ар-деко',
     family: 'Классика',
     era: '1920s',
     is_featured: false,
@@ -357,7 +358,7 @@ export const DESIGN_STYLES = [
   {
     id: 'dark_contemporary',
     name: 'Тёмный контемпорари',
-    display_name: 'Миланский графит',
+    display_name: 'Тёмный контемпорари',
     family: 'Современные',
     era: '2020s',
     is_featured: false,
@@ -377,7 +378,7 @@ export const DESIGN_STYLES = [
   {
     id: 'memphis_accent',
     name: 'Мемфис-акцент',
-    display_name: 'Миланские 80-е',
+    display_name: 'Мемфис-акцент',
     family: 'Акцентные',
     era: '1980s',
     is_featured: false,
@@ -397,7 +398,7 @@ export const DESIGN_STYLES = [
   {
     id: 'mid_century',
     name: 'Мид-сенчури',
-    display_name: 'Палм-Спрингс 50-х',
+    display_name: 'Мид-сенчури',
     family: 'Современные',
     era: '1950s',
     is_featured: false,
@@ -417,7 +418,7 @@ export const DESIGN_STYLES = [
   {
     id: 'soviet_modern',
     name: 'Советский модернизм',
-    display_name: 'Брежневская романтика',
+    display_name: 'Советский модернизм',
     family: 'Современные',
     era: '1970s',
     is_featured: false,
@@ -437,7 +438,7 @@ export const DESIGN_STYLES = [
   {
     id: 'bauhaus',
     name: 'Баухаус',
-    display_name: 'Дессау-геометрия',
+    display_name: 'Баухаус',
     family: 'Современные',
     era: '1920s',
     is_featured: false,
@@ -457,7 +458,7 @@ export const DESIGN_STYLES = [
   {
     id: 'dark_academia',
     name: 'Тёмная академия',
-    display_name: 'Оксфордская романтика',
+    display_name: 'Тёмная академия',
     family: 'Классика',
     era: 'academia',
     is_featured: false,
@@ -477,7 +478,7 @@ export const DESIGN_STYLES = [
   {
     id: 'modern_farmhouse',
     name: 'Современная ферма',
-    display_name: 'Норманская усадьба',
+    display_name: 'Современная ферма',
     family: 'Тёплые / природные',
     era: 'farmhouse',
     is_featured: false,
@@ -497,7 +498,7 @@ export const DESIGN_STYLES = [
   {
     id: 'coastal',
     name: 'Прибрежный / Хэмптонс',
-    display_name: 'Хэмптонс-лёгкость',
+    display_name: 'Прибрежный / Хэмптонс',
     family: 'Тёплые / природные',
     era: 'coastal',
     is_featured: false,
@@ -517,7 +518,7 @@ export const DESIGN_STYLES = [
   {
     id: 'space_age',
     name: 'Космическая эра (1960s)',
-    display_name: 'Кубрик-2001',
+    display_name: 'Космическая эра (1960s)',
     family: 'Акцентные',
     era: '1960s',
     is_featured: false,
@@ -537,7 +538,7 @@ export const DESIGN_STYLES = [
   {
     id: 'grandmillennial',
     name: '«Бабушкин шик»',
-    display_name: 'Английская роза',
+    display_name: '«Бабушкин шик»',
     family: 'Классика',
     era: 'grandmillennial',
     is_featured: false,
@@ -557,7 +558,7 @@ export const DESIGN_STYLES = [
   {
     id: 'desert_modern',
     name: 'Пустынный модерн',
-    display_name: 'Санта-Фе теплота',
+    display_name: 'Пустынный модерн',
     family: 'Тёплые / природные',
     era: 'desert',
     is_featured: false,
@@ -577,7 +578,7 @@ export const DESIGN_STYLES = [
   {
     id: 'tropical_modern',
     name: 'Тропический модерн',
-    display_name: 'Тулум-нега',
+    display_name: 'Тропический модерн',
     family: 'Тёплые / природные',
     era: 'tropical',
     is_featured: false,
@@ -597,7 +598,7 @@ export const DESIGN_STYLES = [
   {
     id: 'neo_deco',
     name: 'Нео-деко',
-    display_name: 'Новый Гэтсби',
+    display_name: 'Нео-деко',
     family: 'Акцентные',
     era: '2020s',
     is_featured: false,
@@ -617,7 +618,7 @@ export const DESIGN_STYLES = [
   {
     id: 'high_tech',
     name: 'Хай-тек',
-    display_name: 'Токио-глянец',
+    display_name: 'Хай-тек',
     family: 'Современные',
     era: 'futuristic',
     is_featured: false,
@@ -637,7 +638,7 @@ export const DESIGN_STYLES = [
   {
     id: 'chalet',
     name: 'Шале',
-    display_name: 'Шамони-тепло',
+    display_name: 'Шале',
     family: 'Тёплые / природные',
     era: 'alpine',
     is_featured: false,

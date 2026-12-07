@@ -93,8 +93,7 @@ export default function Styles() {
                   onError={(event) => { event.currentTarget.src = '/images/style-modern.webp' }}
                 />
               </div>
-              <p className="mt-2 text-sm font-medium leading-5">{item.display_name}</p>
-              <p className="text-xs text-muted-foreground">{item.name}</p>
+              <p className="mt-2 text-sm font-medium leading-5">{item.name}</p>
             </Link>
           ))}
         </div>
