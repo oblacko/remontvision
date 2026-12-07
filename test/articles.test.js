@@ -29,6 +29,7 @@ function makeArticle(overrides = {}) {
     title: 'Скандинавская спальня: свет и воздух',
     style: 'Скандинавский',
     room_type: 'Спальня',
+    tier: 'comfort',
     cover_path: 'covers/skandinavskiy-spalnya-test.png',
     palette: [{ hex: '#f5f2ec', name: 'тёплый белый' }],
     body: {
@@ -336,6 +337,34 @@ test('articles: normalizeImportedArticle rejects missing slug/title/style/room',
   assert.ok(normalizeImportedArticle({}).error);
   assert.ok(normalizeImportedArticle({ slug: 'a', title: 'T', style: 'S' }).error);
   assert.ok(normalizeImportedArticle({ slug: 'a', title: 'T', style: 'S', room_type: 'Кухня' }).error === undefined);
+});
+
+test('articles: articlePage includes contextual capture popup with deep link', () => {
+  const html = articlePage(makeArticle());
+  assert.match(html, /<link rel="stylesheet" href="\/capture-popup\.css">/);
+  assert.match(html, /id="rvPop"/);
+  assert.match(html, /Ваша спальня в стиле «Скандинавский»/);
+  const cta = html.match(/href="([^"]+)" id="rvPopCta"/);
+  assert.ok(cta, 'ожидался CTA попапа');
+  const url = new URL(cta[1].replace(/&amp;/g, '&'), 'https://www.remontvision.ru');
+  assert.equal(url.searchParams.get('room'), 'Спальня');
+  assert.equal(url.searchParams.get('style'), 'Скандинавский');
+  assert.equal(url.searchParams.get('tier'), 'comfort');
+  assert.equal(url.searchParams.get('from'), 'article');
+  assert.equal(url.hash, '#upload');
+  assert.match(html, /rv-demo-stamp/);
+});
+
+test('articles: hubPage includes generic capture popup', () => {
+  const html = hubPage([
+    { slug: 's', title: 'Тестовая', status: 'published', style: 'Лофт', room_type: 'Гостиная', cover_path: 'covers/s.png' },
+  ]);
+  const cta = html.match(/href="([^"]+)" id="rvPopCta"/);
+  assert.ok(cta);
+  const url = new URL(cta[1].replace(/&amp;/g, '&'), 'https://www.remontvision.ru');
+  assert.equal(url.searchParams.get('from'), 'articles_hub');
+  assert.equal(url.searchParams.get('style'), null);
+  assert.equal(url.searchParams.get('room'), null);
 });
 
 test('articles: wave A texts pass the informational gate with 600–670 words', () => {

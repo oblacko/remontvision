@@ -13,6 +13,7 @@ import { PRICE_TIER_META, normalizeTier } from './pricing.js';
 import { roomSeo, GALLERY_NOINDEX_ROOMS } from './roomseo.js';
 import { styleKeyByName } from './styleseo.js';
 import { GTM_SNIPPET } from './gtm.js';
+import { capturePopup, roomPossessive } from './capturepopup.js';
 
 const ARTICLE_MODEL = process.env.ARTICLE_MODEL || 'deepseek/deepseek-v4.1-flash-1017';
 const MIME_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
@@ -658,6 +659,32 @@ export function articlePage(article, { related = [] } = {}) {
     ? `<p class="styletag">Стиль: <a href="/styles/${encodeURIComponent(articleStyleKey)}">${esc(article.style)}</a></p>`
     : '';
 
+  // Попап захвата: контекст статьи (стиль/комната/бюджет) уходит в deep link генератора.
+  const roomLabel = String(article.room_type || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  let popupTitle = 'Дизайн вашей комнаты';
+  let popupLead;
+  if (article.style && roomLabel) {
+    popupTitle = `${roomPossessive(roomLabel)} в стиле «${article.style}»`;
+    popupLead = 'Стиль и бюджет из статьи уже выбраны. Осталось одно — фото вашей комнаты: нейросеть покажет её после ремонта и оценит материалы.';
+  } else if (article.style) {
+    popupTitle = `Ваш интерьер в стиле «${article.style}»`;
+    popupLead = 'Стиль уже выбран. Осталось одно — фото вашей комнаты: нейросеть покажет её после ремонта и оценит материалы.';
+  } else if (roomLabel) {
+    popupTitle = `${roomPossessive(roomLabel)} после ремонта`;
+  }
+  const popup = capturePopup({
+    source: 'article',
+    slug: article.slug,
+    style: article.style,
+    room: article.room_type,
+    tier: article.tier,
+    title: popupTitle,
+    lead: popupLead,
+    after: cover || '/images/room-after.webp',
+    afterAlt: article.style ? `Интерьер в стиле «${article.style}»` : 'Комната после AI-дизайна',
+    campaign: article.slug,
+  });
+
   return `<!doctype html>
 <html lang="ru">
 <head>
@@ -679,6 +706,7 @@ ${cover ? `<meta property="og:image:alt" content="${coverAlt}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500&family=IBM+Plex+Mono:wght@400&family=Raleway:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/capture-popup.css">
 <style>
 :root{--bg:#f9f7f0;--page:#ece8de;--ink:#130f0a;--muted:#5a554c;--orange:#f3680f;--rust:#a23300;--line:#c2bdb3;--line2:#8a847a;--fh:"Raleway","Segoe UI",Arial,sans-serif;--fb:"Golos Text",system-ui,Arial,sans-serif;--fm:"IBM Plex Mono",ui-monospace,Menlo,monospace}
 *{box-sizing:border-box;border-radius:0}
@@ -743,7 +771,9 @@ ${body.conclusion ? `<p>${esc(body.conclusion)}</p>` : ''}
 <div class="cta"><p>Хотите так же, но для своей комнаты?</p><a href="${ctaHref}" onclick="${ctaClick}">Загрузите фото и получите дизайн</a></div>
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
+${popup.html}
 ${METRIKA_COUNTER}
+${popup.script}
 ${GTM_SNIPPET}
 </body>
 </html>`;
@@ -784,6 +814,15 @@ export function hubPage(articles, { rooms = [] } = {}) {
     ? `<div class="grid">${cards}</div>`
     : '<p class="empty">Первые разборы стилей и комнат скоро появятся — загляните позже.</p>';
 
+  // Нейтральный попап захвата для хаба статей: без стиля/комнаты в deep link.
+  const popup = capturePopup({
+    source: 'articles_hub',
+    title: 'Дизайн вашей комнаты',
+    after: coverUrl(published[0]?.cover_path) || '/images/room-after.webp',
+    afterAlt: 'Пример дизайна интерьера',
+    campaign: 'hub',
+  });
+
   return `<!doctype html>
 <html lang="ru">
 <head>
@@ -808,6 +847,7 @@ export function hubPage(articles, { rooms = [] } = {}) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500&family=IBM+Plex+Mono:wght@400&family=Raleway:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/capture-popup.css">
 <style>
 :root{--bg:#f9f7f0;--page:#ece8de;--ink:#130f0a;--muted:#5a554c;--orange:#f3680f;--rust:#a23300;--line:#c2bdb3;--line2:#8a847a;--fh:"Raleway","Segoe UI",Arial,sans-serif;--fb:"Golos Text",system-ui,Arial,sans-serif;--fm:"IBM Plex Mono",ui-monospace,Menlo,monospace}
 *{box-sizing:border-box;border-radius:0}
@@ -853,7 +893,9 @@ ${list}
 <p class="promo">Как это работает: <a href="/ai-dizayn-interera-po-foto">дизайн интерьера по фото нейросетью</a>.</p>
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
+${popup.html}
 ${METRIKA_COUNTER}
+${popup.script}
 ${GTM_SNIPPET}
 </body>
 </html>`;

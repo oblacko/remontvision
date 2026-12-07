@@ -113,6 +113,14 @@ app.use('/images', express.static(path.join(WEB_DIST, 'images'), { maxAge: '7d' 
 app.use('/fonts', express.static(path.join(WEB_DIST, 'fonts'), { maxAge: '30d' }));
 // Хешированные имена → можно кэшировать навсегда.
 app.use('/web-assets', express.static(path.join(WEB_DIST, 'web-assets'), { maxAge: '1y', immutable: true }));
+// CSS попапа захвата: один файл для SSR-шаблонов и React-приложения.
+// В проде лежит в web/dist (Vite копирует public/), в dev — web/public.
+app.get('/capture-popup.css', (_req, res) => {
+  const dist = path.join(WEB_DIST, 'capture-popup.css');
+  const src = path.join(process.cwd(), 'web', 'public', 'capture-popup.css');
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type('css').sendFile(fs.existsSync(dist) ? dist : src);
+});
 // Приватные и служебные страницы не индексируем (дополнительно к robots.txt).
 app.use(['/admin', '/cabinet', '/room', '/s'], (_req, res, next) => {
   res.set('X-Robots-Tag', 'noindex, follow');
