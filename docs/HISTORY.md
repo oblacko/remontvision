@@ -2,7 +2,16 @@
 
 # История работ (что сделано)
 
-Дата обновления: 2026-12-04. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+Дата обновления: 2026-12-07. Статус: приложение работает локально и на VPS, автодеплой настроен; прод — `main`, деплой 2026-11-14, smoke PASS.
+
+## 2026-12-07 — попап захвата на статьях, в галерее и стилях
+
+- Показ: 50% скролла или 25 с, кулдаун 3 дня (`rv_capture_seen`), всем посетителям.
+- `src/capturepopup.js` + `web/public/capture-popup.css`: SSR-статьи/галерея/стили, React-компонент `CapturePopup.tsx` на `/styles` и `/styles/:key`.
+- Мини-демо «Фото → Генерация → Готово»: 7-секундный CSS-цикл, запускается при открытии, reduced motion — финальный кадр.
+- Deep link `?room=&style=&tier=&from=&slug=#upload`: `GenerationPanel` применяет параметры, чистит только свои, сохраняет UTM/`buy`.
+- События `capture_popup_show`, `capture_popup_click`, `capture_popup_landing` — Метрика + `/api/events`.
+- Env: `CAPTURE_POPUP_ENABLED`, `CAPTURE_POPUP_SCROLL_PCT`, `CAPTURE_POPUP_DELAY_MS`, `CAPTURE_POPUP_COOLDOWN_DAYS`.
 
 ## 2026-12-04 — вход через VK ID (OAuth 2.1 + PKCE)
 

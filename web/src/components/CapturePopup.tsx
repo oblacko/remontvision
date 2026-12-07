@@ -188,7 +188,7 @@ export function CapturePopup({
           <div className="rv-demo" aria-hidden="true">
             <div className="rv-demo-steps">
               <span className="s1">01 · Фото</span>
-              <span className="s2">02 · Генерация</span>
+              <span className="s2">02 · Рисуем</span>
               <span className="s3">03 · Готово</span>
             </div>
             <div className="rv-demo-stage">

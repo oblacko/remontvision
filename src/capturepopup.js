@@ -72,7 +72,7 @@ function capturePopupHtml(config, ctaHref) {
     '      <p class="rv-pop-kicker">Бесплатно · 30–60 секунд</p>',
     `      <h2 id="rvPopTitle">${escapeHtml(title)}</h2>`,
     '      <div class="rv-demo" aria-hidden="true">',
-    '        <div class="rv-demo-steps"><span class="s1">01 · Фото</span><span class="s2">02 · Генерация</span><span class="s3">03 · Готово</span></div>',
+    '        <div class="rv-demo-steps"><span class="s1">01 · Фото</span><span class="s2">02 · Рисуем</span><span class="s3">03 · Готово</span></div>',
     '        <div class="rv-demo-stage">',
     '          <img class="rv-demo-before" src="/images/room-before.webp" alt="Комната до ремонта" loading="lazy" width="640" height="360">',
     '          <div class="rv-demo-drop"></div>',

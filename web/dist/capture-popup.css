@@ -1,0 +1,397 @@
+/* Попап захвата — единый CSS для SSR-страниц и React-приложения.
+   Только попап и мини-демо; стили страницы (h1/header/main/footer/.grid/.cta)
+   сюда не входят. Все правила scoped под .rv-pop-overlay. */
+
+.rv-pop-overlay {
+  --rv-bg: #f9f7f0;
+  --rv-page: #ece8de;
+  --rv-ink: #130f0a;
+  --rv-muted: #5a554c;
+  --rv-orange: #f3680f;
+  --rv-rust: #a23300;
+  --rv-line: #c2bdb3;
+  --rv-line2: #8a847a;
+  --rv-fh: "Raleway", "Segoe UI", Arial, sans-serif;
+  --rv-fb: "Golos Text", system-ui, Arial, sans-serif;
+  --rv-fm: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(19, 15, 10, 0.55);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease-out, visibility 0.2s;
+}
+
+.rv-pop-overlay[hidden] {
+  display: none;
+}
+
+.rv-pop-overlay,
+.rv-pop-overlay *,
+.rv-pop-overlay *::before,
+.rv-pop-overlay *::after {
+  box-sizing: border-box;
+  border-radius: 0;
+}
+
+.rv-pop-overlay.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.rv-pop-wrap {
+  position: relative;
+}
+
+.rv-pop {
+  width: 100%;
+  max-width: 460px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background: var(--rv-bg);
+  border: 1px solid var(--rv-ink);
+  box-shadow: 6px 6px 0 var(--rv-ink);
+  padding: 24px;
+  transform: scale(0.95) translateY(8px);
+  transition: transform 0.2s ease-out;
+}
+
+.rv-pop-overlay.open .rv-pop {
+  transform: scale(1) translateY(0);
+}
+
+.rv-pop-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  color: var(--rv-ink);
+}
+
+.rv-pop-close:hover {
+  border-color: var(--rv-ink);
+}
+
+.rv-pop-close:focus-visible {
+  outline: 2px solid var(--rv-rust);
+  outline-offset: 2px;
+}
+
+.rv-pop-kicker {
+  font: 400 11px var(--rv-fm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rv-rust);
+  margin: 0 0 8px;
+}
+
+.rv-pop h2 {
+  font-family: var(--rv-fh);
+  font-weight: 300;
+  text-transform: uppercase;
+  font-size: clamp(22px, 5vw, 30px);
+  line-height: 1.1;
+  margin: 0 0 12px;
+  border: none;
+  padding: 0;
+}
+
+.rv-pop-lead {
+  margin: 0 0 16px;
+  color: var(--rv-ink);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Мини-демо работы приложения: фото → генерация → результат.
+   Один CSS-цикл 7s, без JS. */
+.rv-demo {
+  margin: 12px 0 16px;
+  border: 1px solid var(--rv-ink);
+  background: var(--rv-bg);
+}
+
+.rv-demo-steps {
+  display: flex;
+  border-bottom: 1px solid var(--rv-ink);
+}
+
+.rv-demo-steps span {
+  flex: 1;
+  padding: 7px 4px;
+  font: 400 10px var(--rv-fm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--rv-muted);
+  border-right: 1px solid var(--rv-line);
+  transition: none;
+}
+
+.rv-demo-steps span:last-child {
+  border-right: none;
+}
+
+/* Анимация запускается только при открытии попапа (.open) — иначе цикл
+   начинается при загрузке страницы и посетитель может попасть на пустой кадр. */
+.rv-pop-overlay.open .rv-demo-steps .s1 { animation: rvStep1 7s linear infinite; }
+.rv-pop-overlay.open .rv-demo-steps .s2 { animation: rvStep2 7s linear infinite; }
+.rv-pop-overlay.open .rv-demo-steps .s3 { animation: rvStep3 7s linear infinite; }
+
+@keyframes rvStep1 { 0%, 17% { background: var(--rv-orange); color: var(--rv-ink); } 18%, 100% { background: none; color: var(--rv-muted); } }
+@keyframes rvStep2 { 0%, 17% { background: none; color: var(--rv-muted); } 18%, 55% { background: var(--rv-orange); color: var(--rv-ink); } 56%, 100% { background: none; color: var(--rv-muted); } }
+@keyframes rvStep3 { 0%, 55% { background: none; color: var(--rv-muted); } 56%, 93% { background: var(--rv-orange); color: var(--rv-ink); } 94%, 100% { background: none; color: var(--rv-muted); } }
+
+.rv-demo-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-top: 1px solid var(--rv-line);
+}
+
+.rv-demo-stage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rv-pop-overlay.open .rv-demo-before { animation: rvBeforeOut 7s linear infinite; }
+
+@keyframes rvBeforeOut { 0%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+
+.rv-demo-drop {
+  position: absolute;
+  inset: 10px;
+  border: 2px dashed var(--rv-ink);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rv-pop-overlay.open .rv-demo-drop { animation: rvDrop 7s linear infinite; }
+
+@keyframes rvDrop { 0% { opacity: 0; transform: scale(1.03); } 3%, 15% { opacity: 1; transform: scale(1); } 18%, 100% { opacity: 0; transform: scale(1); } }
+
+.rv-demo-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--rv-orange);
+  box-shadow: 0 0 12px rgba(243, 104, 15, 0.7);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rv-pop-overlay.open .rv-demo-scan { animation: rvScan 7s linear infinite; }
+
+@keyframes rvScan { 0%, 17% { opacity: 0; top: 0; } 20% { opacity: 1; top: 0; } 52% { opacity: 1; top: 100%; } 55%, 100% { opacity: 0; top: 100%; } }
+
+.rv-demo-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  height: 18px;
+  border: 1px solid var(--rv-ink);
+  background: var(--rv-bg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rv-pop-overlay.open .rv-demo-bar { animation: rvBarWrap 7s linear infinite; }
+
+.rv-demo-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--rv-orange);
+}
+
+.rv-pop-overlay.open .rv-demo-bar i { animation: rvBarFill 7s linear infinite; }
+
+@keyframes rvBarWrap { 0%, 17% { opacity: 0; } 20%, 55% { opacity: 1; } 58%, 100% { opacity: 0; } }
+@keyframes rvBarFill { 0%, 18% { width: 0; } 55% { width: 100%; } 56%, 100% { width: 100%; } }
+
+.rv-demo-status {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  padding: 3px 8px;
+  background: var(--rv-bg);
+  border: 1px solid var(--rv-ink);
+  font: 400 10px var(--rv-fm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.rv-pop-overlay.open .rv-demo-status .t1 { animation: rvT1 7s linear infinite; }
+.rv-pop-overlay.open .rv-demo-status .t2 { animation: rvT2 7s linear infinite; }
+.rv-pop-overlay.open .rv-demo-status .t3 { animation: rvT3 7s linear infinite; }
+
+.rv-demo-status span {
+  position: absolute;
+  left: 8px;
+  top: 3px;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.rv-demo-status {
+  min-width: 150px;
+  min-height: 22px;
+}
+
+@keyframes rvT1 { 0%, 16% { opacity: 1; } 17%, 100% { opacity: 0; } }
+@keyframes rvT2 { 0%, 17% { opacity: 0; } 18%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+@keyframes rvT3 { 0%, 55% { opacity: 0; } 56%, 93% { opacity: 1; } 94%, 100% { opacity: 0; } }
+
+.rv-demo-after {
+  clip-path: inset(0 100% 0 0);
+}
+
+.rv-pop-overlay.open .rv-demo-after { animation: rvWipe 7s linear infinite; }
+
+@keyframes rvWipe { 0%, 55% { clip-path: inset(0 100% 0 0); opacity: 1; } 72% { clip-path: inset(0 0 0 0); opacity: 1; } 93% { clip-path: inset(0 0 0 0); opacity: 1; } 97%, 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+
+.rv-demo-wipe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--rv-ink);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rv-pop-overlay.open .rv-demo-wipe { animation: rvWipeLine 7s linear infinite; }
+
+@keyframes rvWipeLine { 0%, 55% { opacity: 0; left: 0; } 58% { opacity: 1; left: 0; } 72% { opacity: 1; left: 100%; } 73%, 100% { opacity: 0; left: 100%; } }
+
+.rv-demo-stamp {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  padding: 6px 12px;
+  background: var(--rv-orange);
+  border: 1px solid var(--rv-ink);
+  box-shadow: 3px 3px 0 var(--rv-ink);
+  font: 500 12px var(--rv-fm);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transform: rotate(-6deg) scale(1.4);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rv-pop-overlay.open .rv-demo-stamp { animation: rvStamp 7s linear infinite; }
+
+@keyframes rvStamp { 0%, 73% { opacity: 0; transform: rotate(-6deg) scale(1.4); } 76% { opacity: 1; transform: rotate(-6deg) scale(0.95); } 79%, 93% { opacity: 1; transform: rotate(-6deg) scale(1); } 96%, 100% { opacity: 0; transform: rotate(-6deg) scale(1); } }
+
+.rv-pop-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  background: var(--rv-orange);
+  color: var(--rv-ink);
+  text-decoration: none;
+  border: 1px solid var(--rv-ink);
+  font: 500 16px var(--rv-fb);
+  box-shadow: 4px 4px 0 var(--rv-ink);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.rv-pop-cta:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--rv-ink);
+  color: var(--rv-ink);
+}
+
+.rv-pop-cta:focus-visible {
+  outline: 2px solid var(--rv-rust);
+  outline-offset: 2px;
+}
+
+.rv-pop-note {
+  margin: 10px 0 0;
+  font: 400 12px var(--rv-fm);
+  color: var(--rv-muted);
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .rv-pop {
+    padding: 20px;
+  }
+}
+
+/* Сниженное движение: показываем финальный кадр демо (шаг 03, «после»,
+   статус «Дизайн готов», штамп) без анимаций. */
+@media (prefers-reduced-motion: reduce) {
+  .rv-pop-overlay,
+  .rv-pop,
+  .rv-pop-cta {
+    transition: none;
+  }
+
+  .rv-demo-steps span,
+  .rv-demo-before,
+  .rv-demo-drop,
+  .rv-demo-scan,
+  .rv-demo-bar,
+  .rv-demo-bar i,
+  .rv-demo-status span,
+  .rv-demo-after,
+  .rv-demo-wipe,
+  .rv-demo-stamp {
+    animation: none;
+  }
+
+  .rv-demo-before {
+    opacity: 0;
+  }
+
+  .rv-demo-after {
+    clip-path: none;
+    opacity: 1;
+  }
+
+  .rv-demo-drop,
+  .rv-demo-scan,
+  .rv-demo-bar,
+  .rv-demo-wipe {
+    display: none;
+  }
+
+  .rv-demo-status .t3 {
+    opacity: 1;
+  }
+
+  .rv-demo-steps .s3 {
+    background: var(--rv-orange);
+    color: var(--rv-ink);
+  }
+
+  .rv-demo-stamp {
+    opacity: 1;
+    transform: rotate(-6deg) scale(1);
+  }
+}
