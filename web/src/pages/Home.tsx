@@ -116,6 +116,15 @@ export default function Home() {
     setPanelRoomId(room)
     setPanelOpen(true)
   }, [me])
+  // CTA попапа со статей/галереи/стилей: сразу открываем генератор.
+  // Комнату, стиль и бюджет подхватывает deep-link в GenerationPanel.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    if (params.get('open') !== '1') return
+    params.delete('open')
+    history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params.toString() : '') + location.hash)
+    setPanelOpen(true)
+  }, [])
   useEffect(() => {
     fetch('/api/packs').then(r => r.ok ? r.json() : null).then(list => {
       if (Array.isArray(list) && list.length) setPacks(list)

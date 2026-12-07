@@ -65,6 +65,7 @@ export function CapturePopup({
   if (styleName) params.set('style', styleName)
   params.set('from', source)
   if (slug) params.set('slug', slug)
+  params.set('open', '1')
   params.set('utm_source', source)
   params.set('utm_medium', 'popup')
   params.set('utm_campaign', campaign || slug || styleName || room || 'hub')

@@ -113,8 +113,11 @@ A: `src/capturepopup.js` отдаёт HTML и скрипт для SSR-стран
 
 ## Deep link в генератор
 
-Формат: `/?room=…&style=…&tier=…&from=article&slug=…#upload` +
+Формат: `/?room=…&style=…&tier=…&from=article&slug=…&open=1#upload` +
 `utm_source=<source>&utm_medium=popup&utm_campaign=<slug|style|room>`.
+
+`open=1` обрабатывает `Home.tsx`: сразу открывает панель генератора и удаляет
+параметр из URL. Остальные параметры применяет `GenerationPanel`:
 
 В `GenerationPanel` добавляем эффект:
 

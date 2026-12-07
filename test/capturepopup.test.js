@@ -26,6 +26,7 @@ test('capturepopup: href carries context, UTM and upload hash', () => {
   assert.equal(url.searchParams.get('tier'), 'comfort');
   assert.equal(url.searchParams.get('from'), 'article');
   assert.equal(url.searchParams.get('slug'), 'skandi-spalnya');
+  assert.equal(url.searchParams.get('open'), '1');
   assert.equal(url.searchParams.get('utm_source'), 'article');
   assert.equal(url.searchParams.get('utm_medium'), 'popup');
   assert.equal(url.searchParams.get('utm_campaign'), 'skandi-spalnya');

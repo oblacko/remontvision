@@ -40,6 +40,7 @@ export function capturePopupHref({ room, style, tier, source, slug, campaign } =
   if (TIERS.has(tier)) params.set('tier', tier);
   if (source) params.set('from', source);
   if (slug) params.set('slug', slug);
+  params.set('open', '1');
   if (source) params.set('utm_source', source);
   params.set('utm_medium', 'popup');
   params.set('utm_campaign', campaign || slug || style || room || 'hub');
