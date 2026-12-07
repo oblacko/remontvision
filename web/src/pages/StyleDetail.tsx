@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { CapturePopup } from '@/components/CapturePopup'
 
 type Style = {
   id: number
@@ -123,6 +124,16 @@ export default function StyleDetail() {
         </p>
         <button type="button" onClick={generate} className="mt-5 k-btn k-btn--s">Примерить на своё фото</button>
       </section>
+
+      <CapturePopup
+        source="style"
+        title={`Ваш интерьер в стиле «${style.name}»`}
+        lead="Стиль уже выбран. Останется одно — фото вашей комнаты: нейросеть покажет её после ремонта и оценит материалы."
+        after={style.image_url || '/images/room-after.webp'}
+        afterAlt={`Интерьер в стиле «${style.name}»`}
+        styleName={style.name}
+        campaign={style.key}
+      />
     </main>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { CapturePopup } from '@/components/CapturePopup'
 
 type Style = {
   id: number
@@ -102,6 +103,17 @@ export default function Styles() {
       <p className="mt-10 text-xs text-muted-foreground">
         Не знаете, что выбрать? <Link to="/" className="underline underline-offset-2">Загрузите фото</Link> — мы покажем 10 самых популярных направлений, а остальные откроются здесь.
       </p>
+
+      {!loading && (
+        <CapturePopup
+          source="styles_hub"
+          title="Дизайн вашей комнаты"
+          lead="Загрузите фото — нейросеть покажет комнату после ремонта и оценит материалы."
+          after={styles[0]?.image_url || '/images/room-after.webp'}
+          afterAlt="Пример дизайна интерьера"
+          campaign="hub"
+        />
+      )}
     </main>
   )
 }
