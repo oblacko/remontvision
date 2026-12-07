@@ -358,9 +358,6 @@ export function GenerationPanel({
     ? (Number(selectedModel.resolution_prices?.[effectiveResolution ?? '']) || Number(selectedModel.credits) || 1)
     : 1
   const styleKeyOf = (name: string) => stylePresets.find(item => item.name === name || item.display_name === name)?.key || null
-  const featuredPresets = stylePresets.some(item => item.is_featured === true)
-    ? stylePresets.filter(item => item.is_featured === true)
-    : stylePresets
   // Уровни задаёт владелец в админке: label строки render_models — подпись уровня,
   // порядок — sort. Фронт не придумывает названия и не пересортировывает по цене.
   const tierLabelOf = (key: string | null) => renderModels.find(model => model.key === key)?.label || 'Уровень'
@@ -1159,8 +1156,8 @@ export function GenerationPanel({
               </div>
             )}
 
-            <div className="k-tiles mt-6">
-              {featuredPresets.map((item) => {
+            <div className="k-carousel mt-6" role="group" aria-label="Стили интерьера">
+              {stylePresets.map((item) => {
                 const selected = stylePicks.some(pick => pick.style === item.name)
                 return (
                   <button key={item.key} type="button" role="checkbox" aria-checked={selected} onClick={() => toggleStyle(item.name)} className="k-tile">
@@ -1171,11 +1168,6 @@ export function GenerationPanel({
                   </button>
                 )
               })}
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Link to="/styles" className="k-btn k-btn--ov k-btn--s">Больше стилей</Link>
-              <span className="text-xs text-muted-foreground">Полная библиотека: 32 стиля с примерами</span>
             </div>
 
             {stylePicks.length > 0 && (
