@@ -52,6 +52,28 @@ test('gallery: room title uses plural form, genitive description, renames «Го
   assert.match(s95, /Готовые AI-дизайны спальни в разных стилях/);
 });
 
+test('gallery: room page adds contextual capture popup with room deep link', () => {
+  const html = galleryPage(ITEMS, { room: 'Кухня', roomSlug: 'kuhnya', page: 1, total: 78, rooms: ROOMS });
+  assert.match(html, /<link rel="stylesheet" href="\/capture-popup\.css">/);
+  assert.match(html, /Ваша кухня после ремонта/);
+  const cta = html.match(/href="([^"]+)" id="rvPopCta"/);
+  assert.ok(cta);
+  const url = new URL(cta[1].replace(/&amp;/g, '&'), 'https://www.remontvision.ru');
+  assert.equal(url.searchParams.get('room'), 'Кухня');
+  assert.equal(url.searchParams.get('from'), 'gallery_room');
+});
+
+test('gallery: index gets generic popup, empty room falls back to room-after', () => {
+  const index = galleryPage(ITEMS, { page: 1, total: 80, rooms: ROOMS });
+  const cta = index.match(/href="([^"]+)" id="rvPopCta"/);
+  const url = new URL(cta[1].replace(/&amp;/g, '&'), 'https://www.remontvision.ru');
+  assert.equal(url.searchParams.get('from'), 'gallery');
+  assert.equal(url.searchParams.get('room'), null);
+  const empty = galleryPage([], { room: 'Гостиная (зал)', roomSlug: 'gostinaya-zal', page: 1, total: 0, rooms: [] });
+  assert.match(empty, /Ваша гостиная после ремонта/);
+  assert.match(empty, /src="\/images\/room-after\.webp"/);
+});
+
 test('gallery: «Другое» and «Кладовка» are noindex and excluded from room nav', () => {
   const rooms = [
     { name: 'Кухня', slug: 'kuhnya', count: 12 },

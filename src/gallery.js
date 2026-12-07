@@ -5,6 +5,7 @@
 
 import { roomSeo, pluralRu, GALLERY_NOINDEX_ROOMS } from './roomseo.js';
 import { GTM_SNIPPET } from './gtm.js';
+import { capturePopup, roomPossessive } from './capturepopup.js';
 
 export const GALLERY_PAGE_SIZE = 24;
 
@@ -77,6 +78,27 @@ export function galleryPage(items, opts) {
     url: canonical,
   }).replace(/</g, '\\u003c');
 
+  // Попап захвата: на разделе комнаты deep link несёт `room` (полное имя, как
+  // в /api/room-types), на индексе — нейтральный вариант без комнаты.
+  const roomTitle = room ? roomSeo(room).title : '';
+  const after = items[0]?.id
+    ? '/gallery/img/' + encodeURIComponent(items[0].id)
+    : '/images/room-after.webp';
+  const popupTitle = room ? `${roomPossessive(roomTitle)} после ремонта` : 'Дизайн вашей комнаты';
+  const popupLead = room
+    ? 'Сохраним планировку, окна и двери — вы увидите, как комната преобразится, и получите разбор материалов.'
+    : 'Загрузите фото — нейросеть покажет комнату после ремонта и оценит материалы.';
+  const afterAlt = room ? 'Пример дизайна: ' + roomTitle : 'Пример дизайна интерьера';
+  const popup = capturePopup({
+    source: room ? 'gallery_room' : 'gallery',
+    room,
+    title: popupTitle,
+    lead: popupLead,
+    after,
+    afterAlt,
+    campaign: roomSlug || 'all',
+  });
+
   return `<!doctype html>
 <html lang="ru">
 <head>
@@ -94,6 +116,7 @@ export function galleryPage(items, opts) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500&family=IBM+Plex+Mono:wght@400&family=Raleway:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/capture-popup.css">
 <style>
 :root{--bg:#f9f7f0;--page:#ece8de;--ink:#130f0a;--muted:#5a554c;--orange:#f3680f;--rust:#a23300;--line:#c2bdb3;--line2:#8a847a;--fh:"Raleway","Segoe UI",Arial,sans-serif;--fb:"Golos Text",system-ui,Arial,sans-serif;--fm:"IBM Plex Mono",ui-monospace,Menlo,monospace}
 *{box-sizing:border-box;border-radius:0}
@@ -139,7 +162,9 @@ ${pager}
 <div class="cta"><p>Хотите так же для своей комнаты?</p><a href="/?utm_source=gallery&utm_medium=cta&utm_campaign=${roomSlug || 'all'}#upload">Загрузить фото и получить дизайн</a></div>
 </main>
 <footer>© ремонтвижн · <a href="/styles">стили</a> · <a href="/articles">статьи</a> · <a href="/gallery">галерея</a> · <a href="/offer">оферта</a> · <a href="/privacy">конфиденциальность</a></footer>
+${popup.html}
 ${METRIKA_COUNTER}
+${popup.script}
 ${GTM_SNIPPET}
 </body>
 </html>`;
