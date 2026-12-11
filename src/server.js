@@ -159,6 +159,8 @@ const LEGAL_PAGES = {
   '/delivery': 'delivery.html',
   '/contacts': 'contacts.html',
   '/privacy': 'privacy.html',
+  // Отдельная политика для Pinterest API (требование app review).
+  '/privacy/pinterest': 'privacy-pinterest.html',
 };
 for (const [route, file] of Object.entries(LEGAL_PAGES)) {
   app.get([route, `${route}/`], (_req, res) => res.sendFile(path.join(process.cwd(), 'public', file)));
